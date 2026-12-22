@@ -12,7 +12,7 @@ import api from '../lib/api';
 
 const ROLE_LABELS = {
     admin: 'Admin',
-    cashier: 'Kasir',
+    staff: 'Kasir',
 };
 
 function getInitials(name) {
@@ -104,21 +104,19 @@ export default function AppLayout() {
                                             to={item.path}
                                             onClick={() => setSidebarOpen(false)}
                                             className={({ isActive }) =>
-                                                `flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
-                                                    isActive
-                                                        ? 'bg-indigo-50 text-indigo-700'
-                                                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                                                `flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${isActive
+                                                    ? 'bg-indigo-50 text-indigo-700'
+                                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                                                 }`
                                             }
                                         >
                                             {({ isActive }) => (
                                                 <>
                                                     <Icon
-                                                        className={`h-[18px] w-[18px] shrink-0 ${
-                                                            isActive
+                                                        className={`h-[18px] w-[18px] shrink-0 ${isActive
                                                                 ? 'text-indigo-600'
                                                                 : 'text-slate-400'
-                                                        }`}
+                                                            }`}
                                                     />
                                                     <span className="truncate">
                                                         {item.label}
@@ -202,28 +200,26 @@ export default function AppLayout() {
 
                     <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
                         <span
-                            className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium sm:inline-flex ${
-                                apiStatus === 'connected'
+                            className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium sm:inline-flex ${apiStatus === 'connected'
                                     ? 'bg-emerald-50 text-emerald-700'
                                     : apiStatus === 'checking'
-                                      ? 'bg-slate-100 text-slate-600'
-                                      : 'bg-red-50 text-red-700'
-                            }`}
+                                        ? 'bg-slate-100 text-slate-600'
+                                        : 'bg-red-50 text-red-700'
+                                }`}
                         >
                             <span
-                                className={`h-1.5 w-1.5 rounded-full ${
-                                    apiStatus === 'connected'
+                                className={`h-1.5 w-1.5 rounded-full ${apiStatus === 'connected'
                                         ? 'bg-emerald-500'
                                         : apiStatus === 'checking'
-                                          ? 'bg-slate-400'
-                                          : 'bg-red-500'
-                                }`}
+                                            ? 'bg-slate-400'
+                                            : 'bg-red-500'
+                                    }`}
                             />
                             {apiStatus === 'connected'
                                 ? 'API Aktif'
                                 : apiStatus === 'checking'
-                                  ? 'Memeriksa...'
-                                  : 'API Offline'}
+                                    ? 'Memeriksa...'
+                                    : 'API Offline'}
                         </span>
 
                         {pathname !== '/pos' && (

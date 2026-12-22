@@ -1,0 +1,63 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Category;
+use App\Models\Customer;
+use App\Models\Product;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
+
+class PosSampleSeeder extends Seeder
+{
+    /**
+     * Run the database seeds.
+     */
+    public function run(): void
+    {
+        $categoryNames = ['Minuman', 'Makanan', 'Snack', 'Bahan & Kemasan'];
+        $categories = [];
+
+        foreach ($categoryNames as $name) {
+            $categories[$name] = Category::updateOrCreate(
+                ['slug' => Str::slug($name)],
+                ['name' => $name],
+            );
+        }
+
+        $products = [
+            ['sku' => 'MNM-001', 'name' => 'Kopi Susu Gula Aren', 'category' => 'Minuman', 'price' => 22000, 'stock' => 40, 'min_stock' => 10],
+            ['sku' => 'MNM-002', 'name' => 'Americano Ice', 'category' => 'Minuman', 'price' => 18000, 'stock' => 35, 'min_stock' => 10],
+            ['sku' => 'MNM-003', 'name' => 'Matcha Latte', 'category' => 'Minuman', 'price' => 26000, 'stock' => 25, 'min_stock' => 8],
+            ['sku' => 'MKN-001', 'name' => 'Croissant Butter', 'category' => 'Makanan', 'price' => 24000, 'stock' => 18, 'min_stock' => 5],
+            ['sku' => 'MKN-002', 'name' => 'Nasi Goreng Spesial', 'category' => 'Makanan', 'price' => 32000, 'stock' => 20, 'min_stock' => 5],
+            ['sku' => 'SNK-001', 'name' => 'Kentang Goreng', 'category' => 'Snack', 'price' => 16000, 'stock' => 30, 'min_stock' => 8],
+            ['sku' => 'KOP-001', 'name' => 'Kopi Arabika 250g', 'category' => 'Bahan & Kemasan', 'price' => 65000, 'stock' => 3, 'min_stock' => 10],
+            ['sku' => 'SUS-014', 'name' => 'Susu Oat Barista 1L', 'category' => 'Bahan & Kemasan', 'price' => 42000, 'stock' => 4, 'min_stock' => 12],
+            ['sku' => 'KMS-008', 'name' => 'Cup Dingin 16oz (Pack)', 'category' => 'Bahan & Kemasan', 'price' => 28000, 'stock' => 2, 'min_stock' => 8],
+        ];
+
+        foreach ($products as $item) {
+            Product::updateOrCreate(
+                ['sku' => $item['sku']],
+                [
+                    'category_id' => $categories[$item['category']]->id,
+                    'name' => $item['name'],
+                    'price' => $item['price'],
+                    'stock' => $item['stock'],
+                    'min_stock' => $item['min_stock'],
+                    'is_active' => true,
+                ],
+            );
+        }
+
+        Customer::updateOrCreate(
+            ['phone' => '081234567890'],
+            [
+                'name' => 'Pelanggan Umum',
+                'email' => null,
+                'address' => null,
+            ],
+        );
+    }
+}

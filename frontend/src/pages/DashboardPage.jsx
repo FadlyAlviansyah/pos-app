@@ -67,7 +67,7 @@ const RECENT_TRANSACTIONS = [
     {
         invoice: 'INV-20261219-064',
         time: '13:42',
-        cashier: 'Admin',
+        staff: 'Admin',
         method: 'QRIS',
         total: 'Rp 125.000',
         status: 'Selesai',
@@ -75,7 +75,7 @@ const RECENT_TRANSACTIONS = [
     {
         invoice: 'INV-20261219-063',
         time: '13:28',
-        cashier: 'Kasir 1',
+        staff: 'Kasir 1',
         method: 'Tunai',
         total: 'Rp 68.000',
         status: 'Selesai',
@@ -83,7 +83,7 @@ const RECENT_TRANSACTIONS = [
     {
         invoice: 'INV-20261219-062',
         time: '13:15',
-        cashier: 'Kasir 1',
+        staff: 'Kasir 1',
         method: 'Debit',
         total: 'Rp 245.000',
         status: 'Selesai',
@@ -91,7 +91,7 @@ const RECENT_TRANSACTIONS = [
     {
         invoice: 'INV-20261219-061',
         time: '12:54',
-        cashier: 'Admin',
+        staff: 'Admin',
         method: 'QRIS',
         total: 'Rp 52.000',
         status: 'Selesai',
@@ -99,7 +99,7 @@ const RECENT_TRANSACTIONS = [
     {
         invoice: 'INV-20261219-060',
         time: '12:30',
-        cashier: 'Kasir 1',
+        staff: 'Kasir 1',
         method: 'Tunai',
         total: 'Rp 90.000',
         status: 'Dibatalkan',
@@ -363,7 +363,7 @@ export default function DashboardPage() {
                                             {tx.time}
                                         </td>
                                         <td className="px-5 py-3 text-slate-600">
-                                            {tx.cashier}
+                                            {tx.staff}
                                         </td>
                                         <td className="px-5 py-3 text-slate-600">
                                             {tx.method}
@@ -373,11 +373,10 @@ export default function DashboardPage() {
                                         </td>
                                         <td className="px-5 py-3 text-right">
                                             <span
-                                                className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-                                                    tx.status === 'Selesai'
+                                                className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${tx.status === 'Selesai'
                                                         ? 'bg-emerald-50 text-emerald-700'
                                                         : 'bg-rose-50 text-rose-700'
-                                                }`}
+                                                    }`}
                                             >
                                                 {tx.status}
                                             </span>

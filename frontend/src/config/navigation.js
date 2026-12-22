@@ -21,7 +21,7 @@ export const NAV_GROUPS = [
                 label: 'Dashboard',
                 subtitle: 'Ringkasan performa penjualan & aktivitas toko hari ini.',
                 icon: DashboardIcon,
-                roles: ['admin', 'cashier'],
+                roles: ['admin', 'owner', 'manager', 'staff'],
             },
             {
                 id: 'pos',
@@ -29,7 +29,7 @@ export const NAV_GROUPS = [
                 label: 'Kasir (POS)',
                 subtitle: 'Layar transaksi untuk memilih produk dan memproses pembayaran.',
                 icon: CashRegisterIcon,
-                roles: ['admin', 'cashier'],
+                roles: ['admin', 'owner', 'manager', 'staff'],
             },
             {
                 id: 'transactions',
@@ -37,7 +37,7 @@ export const NAV_GROUPS = [
                 label: 'Transaksi',
                 subtitle: 'Riwayat struk, detail pesanan, dan status pembayaran.',
                 icon: ReceiptIcon,
-                roles: ['admin', 'cashier'],
+                roles: ['admin', 'owner', 'manager', 'staff'],
             },
         ],
     },
@@ -50,7 +50,7 @@ export const NAV_GROUPS = [
                 label: 'Produk',
                 subtitle: 'Kelola daftar produk, SKU/barcode, harga jual, dan ketersediaan.',
                 icon: PackageIcon,
-                roles: ['admin'],
+                roles: ['admin', 'owner', 'manager'],
             },
             {
                 id: 'categories',
@@ -58,7 +58,7 @@ export const NAV_GROUPS = [
                 label: 'Kategori',
                 subtitle: 'Kelompokkan produk agar mudah dicari saat transaksi kasir.',
                 icon: TagIcon,
-                roles: ['admin'],
+                roles: ['admin', 'owner', 'manager'],
             },
             {
                 id: 'inventory',
@@ -66,7 +66,7 @@ export const NAV_GROUPS = [
                 label: 'Stok & Inventaris',
                 subtitle: 'Pantau stok menipis, barang masuk, dan penyesuaian stok.',
                 icon: BoxesIcon,
-                roles: ['admin'],
+                roles: ['admin', 'owner', 'manager'],
             },
             {
                 id: 'customers',
@@ -74,7 +74,15 @@ export const NAV_GROUPS = [
                 label: 'Pelanggan',
                 subtitle: 'Data pelanggan setia dan riwayat pembelian.',
                 icon: UsersIcon,
-                roles: ['admin'],
+                roles: ['admin', 'owner', 'manager'],
+            },
+            {
+                id: 'vouchers',
+                path: '/vouchers',
+                label: 'Voucher',
+                subtitle: 'Kelola voucher yang akan dijual kepada pelanggan.',
+                icon: TagIcon,
+                roles: ['admin', 'owner', 'manager'],
             },
         ],
     },
@@ -87,7 +95,7 @@ export const NAV_GROUPS = [
                 label: 'Laporan',
                 subtitle: 'Analisis omzet harian, bulanan, dan metode pembayaran.',
                 icon: ChartBarIcon,
-                roles: ['admin'],
+                roles: ['admin', 'owner', 'manager'],
             },
             {
                 id: 'users',
@@ -95,7 +103,7 @@ export const NAV_GROUPS = [
                 label: 'Pengguna',
                 subtitle: 'Kelola akun admin dan kasir yang dapat mengakses aplikasi.',
                 icon: UserShieldIcon,
-                roles: ['admin'],
+                roles: ['admin', 'owner', 'manager'],
             },
             {
                 id: 'settings',
@@ -103,7 +111,7 @@ export const NAV_GROUPS = [
                 label: 'Pengaturan',
                 subtitle: 'Profil toko, pajak/PPN, dan format struk pembayaran.',
                 icon: SettingsIcon,
-                roles: ['admin'],
+                roles: ['admin', 'owner', 'manager'],
             },
         ],
     },
@@ -112,7 +120,7 @@ export const NAV_GROUPS = [
 export const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((group) => group.items);
 
 export function getVisibleNavGroups(role) {
-    const userRole = role || 'cashier';
+    const userRole = role || 'staff';
 
     return NAV_GROUPS.map((group) => ({
         ...group,

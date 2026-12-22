@@ -13,7 +13,7 @@ const MODULE_ITEMS = ALL_NAV_ITEMS.filter(
 
 function RoleRoute({ allowedRoles }) {
     const { user } = useAuth();
-    const userRole = user?.role || 'cashier';
+    const userRole = user?.role || 'staff';
 
     if (!allowedRoles.includes(userRole)) {
         return <Navigate to="/dashboard" replace />;
@@ -52,7 +52,7 @@ function AppRoutes() {
                 <Route path="/pos" element={<PosPage />} />
 
                 {MODULE_ITEMS.map((item) => {
-                    const isAdminOnly = !item.roles.includes('cashier');
+                    const isAdminOnly = !item.roles.includes('staff');
                     const element = (
                         <ModuleSectionPage
                             pageId={item.id}
