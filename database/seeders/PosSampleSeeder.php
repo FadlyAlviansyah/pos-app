@@ -2,9 +2,14 @@
 
 namespace Database\Seeders;
 
+use App\Models\Branch;
+use App\Models\Business;
 use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Models\Stock;
+use App\Models\Transaction;
+use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 
@@ -15,6 +20,24 @@ class PosSampleSeeder extends Seeder
      */
     public function run(): void
     {
+        $business = Business::updateOrCreate(
+            ['slug' => 'pos-app'],
+            [
+                'name' => 'POS App',
+                'email' => 'admin@gmail.com',
+                'status' => 'active',
+            ],
+        );
+
+        $branch = Branch::updateOrCreate(
+            ['code' => 'MAIN'],
+            [
+                'business_id' => $business->id,
+                'name' => 'Cabang Utama',
+                'is_active' => true,
+            ],
+        );
+
         $categoryNames = ['Minuman', 'Makanan', 'Snack', 'Bahan & Kemasan'];
         $categories = [];
 
@@ -57,7 +80,108 @@ class PosSampleSeeder extends Seeder
                 'name' => 'Pelanggan Umum',
                 'email' => null,
                 'address' => null,
+                'points' => 0,
             ],
         );
+
+        $customer = Customer::where('phone', '081234567890')->first();
+        $admin = User::where('email', 'admin@gmail.com')->first();
+
+        foreach (Product::all() as $product) {
+            if (Stock::where('product_id', $product->id)->exists()) {
+                continue;
+            }
+
+            Stock::create([
+                'product_id' => $product->id,
+                'branch_id' => $branch->id,
+                'user_id' => $admin?->id,
+                'quantity' => $product->stock,
+                'stock_before' => 0,
+                'stock_after' => $product->stock,
+            ]);
+        }
+
+        $kopi = Product::where('sku', 'MNM-001')->first();
+        $nasi = Product::where('sku', 'MKN-002')->first();
+
+        if ($kopi && $nasi && $admin) {
+            $this->seedTransaction(
+                'INV-20261224-001',
+                $admin,
+                $branch,
+                $customer,
+                'qris',
+                [
+                    ['product' => $kopi, 'quantity' => 2],
+                    ['product' => $nasi, 'quantity' => 1],
+                ],
+            );
+
+            $this->seedTransaction(
+                'INV-20261224-002',
+                $admin,
+                $branch,
+                $customer,
+                'cash',
+                [
+                    ['product' => $kopi, 'quantity' => 1],
+                ],
+                'completed',
+            );
+        }
+    }
+
+    /**
+     * Seed a sample transaction and its line items.
+     *
+     * @param array<int, array{product: Product, quantity: int}> $items
+     */
+    private function seedTransaction(
+        string $invoiceNumber,
+        User $user,
+        Branch $branch,
+        ?Customer $customer,
+        string $paymentMethod,
+        array $items,
+        string $status = 'completed',
+    ): void {
+        $subtotal = collect($items)->sum(
+            fn (array $item): float => (float) $item['product']->price * $item['quantity'],
+        );
+
+        $transaction = Transaction::updateOrCreate(
+            ['invoice_number' => $invoiceNumber],
+            [
+                'user_id' => $user->id,
+                'branch_id' => $branch->id,
+                'customer_id' => $customer?->id,
+                'payment_method' => $paymentMethod,
+                'subtotal' => $subtotal,
+                'discount' => 0,
+                'tax' => 0,
+                'total' => $subtotal,
+                'paid_amount' => $subtotal,
+                'change_amount' => 0,
+                'status' => $status,
+                'notes' => 'Data contoh dari PosSampleSeeder.',
+            ],
+        );
+
+        $transaction->items()->delete();
+
+        foreach ($items as $item) {
+            $product = $item['product'];
+            $quantity = $item['quantity'];
+
+            $transaction->items()->create([
+                'product_id' => $product->id,
+                'product_name' => $product->name,
+                'sku' => $product->sku,
+                'price' => $product->price,
+                'quantity' => $quantity,
+                'subtotal' => (float) $product->price * $quantity,
+            ]);
+        }
     }
 }

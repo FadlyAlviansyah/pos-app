@@ -16,7 +16,7 @@ return new class extends Migration
             $table->string('invoice_number')->unique();
             $table->foreignId('user_id')->constrained()->restrictOnDelete();
             $table->foreignId('customer_id')->nullable()->constrained()->nullOnDelete();
-            $table->foreignId('branch_id')->constrained()->nullOnDcaselete();
+            $table->foreignId('branch_id')->nullable()->constrained()->nullOnDelete();
             $table->enum('payment_method', ['cash', 'qris', 'transfer', 'debit']);
             $table->decimal('subtotal', 12, 2);
             $table->decimal('discount', 12, 2)->default(0);
