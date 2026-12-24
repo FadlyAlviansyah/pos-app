@@ -43,6 +43,11 @@ const CONFIG = {
         is_active: true,
     },
     filterKey: 'is_active',
+    preparePayload: (payload, user) => (
+        ['owner', 'manager'].includes(user?.role)
+            ? { ...payload, business_id: user.business_id }
+            : payload
+    ),
     rowAction: {
         label: 'Tambah Karyawan',
         endpoint: '/users',
@@ -73,7 +78,7 @@ const CONFIG = {
         ['is_active', 'Status'],
     ],
     fields: [
-        ['business_id', 'Bisnis', 'select', '/branches/businesses', null, true],
+        ['business_id', 'Bisnis', 'select', '/branches/businesses', null, true, true, false, ['owner', 'manager']],
         ['code', 'Kode Cabang', 'text', null, null, true],
         ['name', 'Nama Cabang', 'text', null, null, true],
         ['address', 'Alamat', 'textarea'],

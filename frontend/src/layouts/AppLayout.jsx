@@ -142,7 +142,7 @@ export default function AppLayout() {
                             {user?.name}
                         </p>
                         <p className="truncate text-xs text-slate-500">
-                            {roleLabel} · {user?.email}
+                            <span className="capitalize">{roleLabel}</span> · {user?.email}
                         </p>
                     </div>
                 </div>

@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query';
 import DataTable from 'react-data-table-component';
 import { PlusIcon, SearchIcon } from '../components/Icons';
+import { useAuth } from '../context/AuthContext';
 import api from '../lib/api';
 
 const DATA_TABLE_STYLES = {
@@ -83,6 +84,7 @@ async function fetchApiData(endpoint) {
 }
 
 export default function ModulePage({ config, title, subtitle, icon: Icon }) {
+    const { user } = useAuth();
     const queryClient = useQueryClient();
     const [search, setSearch] = useState('');
     const [filterValue, setFilterValue] = useState('');
@@ -108,9 +110,14 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
         setFilterValue('');
     }, [config]);
 
+    const visibleFields = useMemo(() => config.fields.filter((field) => {
+        const hiddenForRoles = field[8] || [];
+        return !hiddenForRoles.includes(user?.role);
+    }), [config.fields, user?.role]);
+
     const optionEndpoints = useMemo(() => [
-        ...new Set(config.fields.map((field) => field[3]).filter(Boolean)),
-    ], [config]);
+        ...new Set(visibleFields.map((field) => field[3]).filter(Boolean)),
+    ], [visibleFields]);
 
     const optionQueries = useQueries({
         queries: optionEndpoints.map((endpoint) => ({
@@ -269,7 +276,7 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
         setError('');
 
         const payload = {};
-        config.fields.forEach(([key, , type, , , , , createOnly = false]) => {
+        visibleFields.forEach(([key, , type, , , , , createOnly = false]) => {
             if (createOnly && editing) return;
             if (form[key] === '' || form[key] === undefined || form[key] === null) return;
             if (type === 'checkbox') payload[key] = Boolean(form[key]);
@@ -277,8 +284,12 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
             else payload[key] = form[key];
         });
 
+        const preparedPayload = config.preparePayload
+            ? config.preparePayload(payload, user)
+            : payload;
+
         try {
-            await saveMutation.mutateAsync({ editingRow: editing, payload });
+            await saveMutation.mutateAsync({ editingRow: editing, payload: preparedPayload });
         } catch (requestError) {
             const validation = requestError.response?.data?.errors;
             setError(validation
@@ -376,7 +387,7 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
                         <h3 className="text-lg font-semibold text-slate-900">{editing ? `Edit ${title}` : config.actionLabel}</h3>
                         {error && <div className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>}
                         <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                            {config.fields.map(([key, label, type, endpoint, choices, required = false, requiredOnEdit = true, createOnly = false]) => {
+                            {visibleFields.map(([key, label, type, endpoint, choices, required = false, requiredOnEdit = true, createOnly = false]) => {
                                 if (createOnly && editing) return null;
                                 const isRequired = required && (!editing || requiredOnEdit);
 

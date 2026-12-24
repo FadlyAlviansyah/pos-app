@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\Business;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class BranchController extends Controller
 {
@@ -16,7 +17,7 @@ class BranchController extends Controller
             ->withCount('users')
             ->orderBy('name');
 
-        if ($request->user()?->role === 'owner') {
+        if (in_array($request->user()?->role, ['owner', 'manager'], true)) {
             $query->where('business_id', $request->user()?->business_id);
         }
 
@@ -27,7 +28,7 @@ class BranchController extends Controller
     {
         $query = Business::query()->orderBy('name');
 
-        if ($request->user()?->role === 'owner') {
+        if (in_array($request->user()?->role, ['owner', 'manager'], true)) {
             $query->whereKey($request->user()?->business_id);
         }
 
@@ -36,14 +37,33 @@ class BranchController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $businessId = in_array($request->user()?->role, ['owner', 'manager'], true)
+            ? $request->user()?->business_id
+            : $request->input('business_id');
+
         $validated = $request->validate([
-            'business_id' => ['required', 'exists:businesses,id'],
-            'code' => ['required', 'string', 'max:255', 'unique:branches,code'],
+            'business_id' => [
+                Rule::requiredIf($request->user()?->role === 'admin'),
+                'nullable',
+                'exists:businesses,id',
+            ],
+            'code' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('branches', 'code')
+                    ->where(fn ($query) => $query->where('business_id', $businessId)),
+            ],
             'name' => ['required', 'string', 'max:255'],
             'address' => ['nullable', 'string'],
             'phone' => ['nullable', 'string', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
+
+        if (in_array($request->user()?->role, ['owner', 'manager'], true)) {
+            $validated['business_id'] = $request->user()?->business_id;
+        }
+
         $branch = Branch::create($validated);
 
         return response()->json(['message' => 'Cabang berhasil dibuat.', 'data' => $branch->load('business')], 201);
@@ -56,9 +76,19 @@ class BranchController extends Controller
 
     public function update(Request $request, Branch $branch): JsonResponse
     {
+        $businessId = $request->input('business_id', $branch->business_id);
+
         $validated = $request->validate([
             'business_id' => ['sometimes', 'required', 'exists:businesses,id'],
-            'code' => ['sometimes', 'required', 'string', 'max:255', 'unique:branches,code,'.$branch->id],
+            'code' => [
+                'sometimes',
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('branches', 'code')
+                    ->where(fn ($query) => $query->where('business_id', $businessId))
+                    ->ignore($branch->id),
+            ],
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'address' => ['sometimes', 'nullable', 'string'],
             'phone' => ['sometimes', 'nullable', 'string', 'max:255'],
