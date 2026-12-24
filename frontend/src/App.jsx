@@ -11,6 +11,7 @@ import DashboardPage from './pages/DashboardPage';
 import InventoryPage from './pages/InventoryPage';
 import LoginPage from './pages/LoginPage';
 import PosPage from './pages/PosPage';
+import CheckoutPage from './pages/CheckoutPage';
 import ProductsPage from './pages/ProductsPage';
 import ReportsPage from './pages/ReportsPage';
 import SettingsPage from './pages/SettingsPage';
@@ -84,6 +85,8 @@ function AppRoutes() {
                 <Route index element={<Navigate to="/dashboard" replace />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/pos" element={<PosPage />} />
+                <Route path="/checkout" element={<CheckoutPage />} />
+                <Route path="/checkout/result" element={<CheckoutPage />} />
 
                 {MODULE_ITEMS.map((item) => {
                     const isAdminOnly = !item.roles.includes('staff');

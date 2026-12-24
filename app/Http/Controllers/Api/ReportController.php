@@ -30,7 +30,7 @@ class ReportController extends Controller
             : Carbon::today()->endOfDay();
 
         $baseQuery = Transaction::query()
-            ->where('status', 'completed')
+            ->whereIn('status', ['completed', 'paid'])
             ->whereBetween('transacted_at', [$startDate, $endDate]);
 
         $totals = (clone $baseQuery)
@@ -67,7 +67,7 @@ class ReportController extends Controller
                 DB::raw('SUM(subtotal) as revenue'),
             )
             ->whereHas('transaction', function ($query) use ($startDate, $endDate): void {
-                $query->where('status', 'completed')
+                $query->whereIn('status', ['completed', 'paid'])
                     ->whereBetween('transacted_at', [$startDate, $endDate]);
             })
             ->groupBy('product_id', 'product_name', 'sku')

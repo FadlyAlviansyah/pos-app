@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\MidtransController;
 use App\Http\Controllers\Api\BranchController;
 use App\Http\Controllers\Api\BusinessController;
 use App\Http\Controllers\Api\CategoryController;
@@ -19,6 +20,8 @@ Route::get('/health', function () {
     ]);
 });
 
+Route::post('/payments/midtrans/notification', [MidtransController::class, 'notification']);
+
 Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login']);
 
@@ -29,6 +32,9 @@ Route::prefix('auth')->group(function () {
 });
 
 Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/payments/midtrans/config', [MidtransController::class, 'config']);
+    Route::post('/payments/midtrans/snap', [MidtransController::class, 'createSnap']);
+    Route::get('/payments/midtrans/status/{transaction}', [MidtransController::class, 'status']);
     Route::apiResource('categories', CategoryController::class);
     Route::apiResource('products', ProductController::class);
     Route::apiResource('customers', CustomerController::class);

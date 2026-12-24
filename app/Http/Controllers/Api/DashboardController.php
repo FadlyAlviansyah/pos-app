@@ -27,7 +27,7 @@ class DashboardController extends Controller
         $todayEnd = Carbon::today()->endOfDay();
 
         $todayQuery = Transaction::query()
-            ->where('status', 'completed')
+            ->whereIn('status', ['completed', 'paid'])
             ->whereBetween('transacted_at', [$todayStart, $todayEnd])
             ->when($branchId !== null, fn ($query) => $query->where('branch_id', $branchId));
 
@@ -35,7 +35,7 @@ class DashboardController extends Controller
         $todayTransactions = (int) (clone $todayQuery)->count();
         $todayItemsSold = (int) TransactionItem::query()
             ->whereHas('transaction', function ($query) use ($todayStart, $todayEnd, $branchId): void {
-                $query->where('status', 'completed')
+                $query->whereIn('status', ['completed', 'paid'])
                     ->whereBetween('transacted_at', [$todayStart, $todayEnd])
                     ->when($branchId !== null, fn ($sub) => $sub->where('branch_id', $branchId));
             })
@@ -46,7 +46,7 @@ class DashboardController extends Controller
         $weekStart = Carbon::today()->subDays(6);
         $salesByDate = Transaction::query()
             ->select(DB::raw('DATE(transacted_at) as sale_date'), DB::raw('SUM(total) as total'))
-            ->where('status', 'completed')
+            ->whereIn('status', ['completed', 'paid'])
             ->where('transacted_at', '>=', $weekStart)
             ->when($branchId !== null, fn ($query) => $query->where('branch_id', $branchId))
             ->groupBy('sale_date')
@@ -65,7 +65,7 @@ class DashboardController extends Controller
 
         $paymentRows = Transaction::query()
             ->select('payment_method', DB::raw('SUM(total) as amount'), DB::raw('COUNT(*) as count'))
-            ->where('status', 'completed')
+            ->whereIn('status', ['completed', 'paid'])
             ->whereBetween('transacted_at', [$todayStart, $todayEnd])
             ->when($branchId !== null, fn ($query) => $query->where('branch_id', $branchId))
             ->groupBy('payment_method')

@@ -33,7 +33,7 @@ class TransactionController extends Controller
             'paid_amount' => ['sometimes', 'numeric', 'min:0'],
             'status' => ['sometimes', 'in:completed,cancelled'],
             'notes' => ['nullable', 'string'],
-            'items' => ['sometimes', 'array'],
+            'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'exists:products,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
         ]);
@@ -46,7 +46,7 @@ class TransactionController extends Controller
                 $product = Product::whereKey($input['product_id'])->lockForUpdate()->firstOrFail();
                 $quantity = $input['quantity'];
 
-                if (($validated['status'] ?? 'completed') === 'completed' && $product->stock < $quantity) {
+                if (in_array($validated['status'] ?? 'completed', ['completed', 'paid'], true) && $product->stock < $quantity) {
                     abort(422, 'Stok '.$product->name.' tidak mencukupi.');
                 }
 
@@ -61,7 +61,7 @@ class TransactionController extends Controller
                     'subtotal' => $lineSubtotal,
                 ];
 
-                if (($validated['status'] ?? 'completed') === 'completed') {
+                if (in_array($validated['status'] ?? 'completed', ['completed', 'paid'], true)) {
                     $product->decrement('stock', $quantity);
                 }
             }
@@ -70,6 +70,10 @@ class TransactionController extends Controller
             $tax = (float) ($validated['tax'] ?? 0);
             $total = max(0, $subtotal - $discount + $tax);
             $paid = (float) ($validated['paid_amount'] ?? $total);
+
+            if ($paid < $total) {
+                abort(422, 'Jumlah pembayaran tidak boleh kurang dari total.');
+            }
 
             $transaction = Transaction::create([
                 'invoice_number' => 'INV-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4)),
@@ -122,13 +126,13 @@ class TransactionController extends Controller
             $oldStatus = $transaction->status;
             $newStatus = $validated['status'] ?? $oldStatus;
 
-            if ($oldStatus === 'completed' && $newStatus === 'cancelled') {
+            if (in_array($oldStatus, ['completed', 'paid'], true) && $newStatus === 'cancelled') {
                 foreach ($transaction->items as $item) {
                     if ($item->product_id) {
                         Product::whereKey($item->product_id)->increment('stock', $item->quantity);
                     }
                 }
-            } elseif ($oldStatus === 'cancelled' && $newStatus === 'completed') {
+            } elseif ($oldStatus === 'cancelled' && in_array($newStatus, ['completed', 'paid'], true)) {
                 foreach ($transaction->items as $item) {
                     if ($item->product_id) {
                         $product = Product::whereKey($item->product_id)->lockForUpdate()->first();
@@ -168,7 +172,7 @@ class TransactionController extends Controller
     public function destroy(Transaction $transaction): JsonResponse
     {
         DB::transaction(function () use ($transaction): void {
-            if ($transaction->status === 'completed') {
+            if (in_array($transaction->status, ['completed', 'paid'], true)) {
                 foreach ($transaction->items as $item) {
                     if ($item->product_id) {
                         Product::whereKey($item->product_id)->increment('stock', $item->quantity);
@@ -184,7 +188,7 @@ class TransactionController extends Controller
 
     public function summary(): JsonResponse
     {
-        $completed = Transaction::where('status', 'completed');
+        $completed = Transaction::whereIn('status', ['completed', 'paid']);
 
         return response()->json([
             'data' => [

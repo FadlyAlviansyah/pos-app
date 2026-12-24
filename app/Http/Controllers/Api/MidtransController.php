@@ -1,0 +1,295 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Product;
+use App\Models\Transaction;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Midtrans\Config;
+use Midtrans\Snap;
+use Midtrans\Transaction as MidtransTransaction;
+
+class MidtransController extends Controller
+{
+    public function config(): JsonResponse
+    {
+        $clientKey = (string) config('midtrans.client_key');
+        $serverKey = (string) config('midtrans.server_key');
+
+        if ($clientKey === '' || $serverKey === '') {
+            return response()->json([
+                'message' => $clientKey === ''
+                    ? 'MIDTRANS_CLIENT_KEY belum dikonfigurasi.'
+                    : 'MIDTRANS_SERVER_KEY belum dikonfigurasi.',
+            ], 503);
+        }
+
+        return response()->json([
+            'data' => [
+                'client_key' => $clientKey,
+                'is_production' => (bool) config('midtrans.is_production'),
+                'snap_url' => (bool) config('midtrans.is_production')
+                    ? 'https://app.midtrans.com/snap/snap.js'
+                    : 'https://app.sandbox.midtrans.com/snap/snap.js',
+            ],
+        ]);
+    }
+
+    public function createSnap(Request $request): JsonResponse
+    {
+        if ((string) config('midtrans.server_key') === '' ||
+            (string) config('midtrans.client_key') === '') {
+            return response()->json([
+                'message' => 'Konfigurasi Midtrans belum lengkap. Isi MIDTRANS_SERVER_KEY dan MIDTRANS_CLIENT_KEY di file .env Laravel.',
+            ], 503);
+        }
+
+        $validated = $request->validate([
+            'branch_id' => ['nullable', 'exists:branches,id'],
+            'customer_id' => ['nullable', 'exists:customers,id'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.product_id' => ['required', 'exists:products,id'],
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
+        ]);
+
+        $result = DB::transaction(function () use ($validated, $request): array {
+            $subtotal = 0;
+            $itemDetails = [];
+
+            foreach ($validated['items'] as $input) {
+                $product = Product::whereKey($input['product_id'])->lockForUpdate()->firstOrFail();
+                $quantity = (int) $input['quantity'];
+
+                if ($product->stock < $quantity) {
+                    abort(422, 'Stok '.$product->name.' tidak mencukupi.');
+                }
+
+                $product->decrement('stock', $quantity);
+                $lineSubtotal = (float) $product->price * $quantity;
+                $subtotal += $lineSubtotal;
+                $itemDetails[] = [
+                    'id' => (string) $product->id,
+                    'price' => (int) round((float) $product->price),
+                    'quantity' => $quantity,
+                    'name' => Str::limit($product->name, 50, ''),
+                ];
+            }
+
+            $discount = 0.0;
+            $tax = round($subtotal * 0.10, 2);
+            $total = $subtotal + $tax;
+
+            $itemDetails[] = [
+                'id' => 'TAX',
+                'price' => (int) round($tax),
+                'quantity' => 1,
+                'name' => 'Pajak 10%',
+            ];
+
+            $invoiceNumber = 'INV-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4));
+            $orderId = 'POS-'.$invoiceNumber;
+
+            $transaction = Transaction::create([
+                'invoice_number' => $invoiceNumber,
+                'midtrans_order_id' => $orderId,
+                'user_id' => $request->user()->id,
+                'branch_id' => $validated['branch_id'] ?? null,
+                'customer_id' => $validated['customer_id'] ?? null,
+                'payment_method' => 'midtrans',
+                'subtotal' => $subtotal,
+                'discount' => $discount,
+                'tax' => $tax,
+                'total' => $total,
+                'paid_amount' => 0,
+                'change_amount' => 0,
+                'status' => 'pending',
+                'midtrans_status' => 'pending',
+                'payment_expired_at' => now()->addHour(),
+                'stock_processed' => true,
+            ]);
+
+            foreach ($validated['items'] as $input) {
+                $product = Product::whereKey($input['product_id'])->firstOrFail();
+                $quantity = (int) $input['quantity'];
+                $transaction->items()->create([
+                    'product_id' => $product->id,
+                    'product_name' => $product->name,
+                    'sku' => $product->sku,
+                    'price' => $product->price,
+                    'quantity' => $quantity,
+                    'subtotal' => (float) $product->price * $quantity,
+                ]);
+            }
+
+            $customer = $request->user();
+            $params = [
+                'transaction_details' => [
+                    'order_id' => $orderId,
+                    'gross_amount' => (int) round($total),
+                ],
+                'item_details' => $itemDetails,
+                'customer_details' => [
+                    'first_name' => Str::limit((string) $customer->name, 50, ''),
+                    'email' => $customer->email,
+                ],
+                'callbacks' => [
+                    'finish' => Str::before((string) env('FRONTEND_URL', 'http://localhost:5173'), ',').'/checkout/result',
+                ],
+            ];
+
+            $this->configureMidtrans();
+            $snapToken = Snap::getSnapToken($params);
+            $transaction->update(['midtrans_snap_token' => $snapToken]);
+
+            return [
+                'transaction' => $transaction->fresh(['items', 'customer', 'branch']),
+                'snap_token' => $snapToken,
+            ];
+        });
+
+        return response()->json([
+            'message' => 'Token pembayaran Midtrans berhasil dibuat.',
+            'data' => [
+                'transaction' => $result['transaction'],
+                'snap_token' => $result['snap_token'],
+            ],
+        ], 201);
+    }
+
+    public function status(Request $request, Transaction $transaction): JsonResponse
+    {
+        if (! $transaction->midtrans_order_id) {
+            return response()->json([
+                'message' => 'Transaksi bukan transaksi Midtrans.',
+                'data' => ['status' => $transaction->status],
+            ], 422);
+        }
+
+        try {
+            $this->configureMidtrans();
+            $notification = MidtransTransaction::status($transaction->midtrans_order_id);
+            $this->applyMidtransStatus($transaction, (array) $notification);
+            $transaction->refresh();
+        } catch (\Throwable $exception) {
+            report($exception);
+            return response()->json([
+                'message' => 'Status Midtrans gagal diperiksa dari server.',
+                'data' => [
+                    'id' => $transaction->id,
+                    'invoice_number' => $transaction->invoice_number,
+                    'status' => $transaction->status,
+                    'midtrans_status' => $transaction->midtrans_status,
+                    'midtrans_payment_type' => $transaction->midtrans_payment_type,
+                    'total' => $transaction->total,
+                    'synced' => false,
+                ],
+            ], 502);
+        }
+
+        return response()->json([
+            'data' => [
+                'id' => $transaction->id,
+                'invoice_number' => $transaction->invoice_number,
+                'status' => $transaction->status,
+                'midtrans_status' => $transaction->midtrans_status,
+                'midtrans_payment_type' => $transaction->midtrans_payment_type,
+                'total' => $transaction->total,
+                'synced' => true,
+            ],
+        ]);
+    }
+
+    public function notification(Request $request): JsonResponse
+    {
+        $payload = $request->all();
+        $orderId = (string) ($payload['order_id'] ?? '');
+        $statusCode = (string) ($payload['status_code'] ?? '');
+        $grossAmount = (string) ($payload['gross_amount'] ?? '');
+        $signatureKey = (string) ($payload['signature_key'] ?? '');
+        $serverKey = (string) config('midtrans.server_key');
+
+        $expectedSignature = hash('sha512', $orderId.$statusCode.$grossAmount.$serverKey);
+
+        if ($serverKey === '' || ! hash_equals($expectedSignature, $signatureKey)) {
+            return response()->json(['message' => 'Invalid signature.'], 403);
+        }
+
+        $transaction = Transaction::where('midtrans_order_id', $orderId)->first();
+
+        if (! $transaction) {
+            return response()->json(['message' => 'Transaksi tidak ditemukan.'], 404);
+        }
+
+        $this->applyMidtransStatus($transaction, $payload);
+
+        return response()->json(['message' => 'Notifikasi diproses.']);
+    }
+
+    private function configureMidtrans(): void
+    {
+        Config::$serverKey = (string) config('midtrans.server_key');
+        Config::$clientKey = (string) config('midtrans.client_key');
+        Config::$isProduction = (bool) config('midtrans.is_production');
+        Config::$isSanitized = true;
+        Config::$is3ds = true;
+    }
+
+    private function applyMidtransStatus(Transaction $transaction, array $payload): void
+    {
+        DB::transaction(function () use ($transaction, $payload): void {
+            $locked = Transaction::whereKey($transaction->id)->lockForUpdate()->firstOrFail();
+
+            $midtransStatus = (string) ($payload['transaction_status'] ?? '');
+            $fraudStatus = (string) ($payload['fraud_status'] ?? '');
+            $paymentType = (string) ($payload['payment_type'] ?? '');
+
+            $mappedStatus = match ($midtransStatus) {
+                'capture' => $fraudStatus === 'accept' ? 'paid' : 'pending',
+                'settlement' => 'paid',
+                'pending' => 'pending',
+                'deny', 'failure' => 'failed',
+                'cancel' => 'cancelled',
+                'expire', 'expired' => 'expired',
+                default => $locked->status,
+            };
+
+            $grossAmount = (float) ($payload['gross_amount'] ?? $locked->total);
+
+            if (abs($grossAmount - (float) $locked->total) > 0.01) {
+                report('Midtrans gross_amount tidak cocok untuk transaksi '.$locked->id);
+                return;
+            }
+
+            $locked->fill([
+                'midtrans_transaction_id' => $payload['transaction_id'] ?? $locked->midtrans_transaction_id,
+                'midtrans_status' => $midtransStatus,
+                'midtrans_payment_type' => $paymentType ?: $locked->midtrans_payment_type,
+                'midtrans_fraud_status' => $fraudStatus ?: $locked->midtrans_fraud_status,
+                'status' => $mappedStatus,
+            ]);
+
+            if ($mappedStatus === 'paid') {
+                $locked->paid_amount = $grossAmount;
+                $locked->change_amount = 0;
+                $locked->midtrans_settlement_at = now();
+            }
+
+            if (in_array($mappedStatus, ['cancelled', 'failed', 'expired'], true) && $locked->stock_processed) {
+                foreach ($locked->items as $item) {
+                    if ($item->product_id) {
+                        Product::whereKey($item->product_id)->increment('stock', $item->quantity);
+                    }
+                }
+                $locked->stock_processed = false;
+            }
+
+            $locked->save();
+        });
+
+        $transaction->refresh();
+    }
+}
