@@ -9,6 +9,7 @@
         "preview": "vite preview"
     },
     "dependencies": {
+        "@tanstack/react-query": "^5.108.9",
         "axios": "^1.8.4",
         "react": "^19.0.0",
         "react-data-table-component": "^8.13.0",

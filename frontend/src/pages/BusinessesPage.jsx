@@ -41,11 +41,30 @@ function BusinessExpandedRow({ data }) {
 const CONFIG = {
     endpoint: '/businesses',
     actionLabel: 'Tambah Bisnis',
-    searchPlaceholder: 'Cari nama, slug, email, atau telepon bisnis...',
+    searchPlaceholder: 'Cari bisnis...',
     slugSource: 'name',
     expandableRowsComponent: BusinessExpandedRow,
     defaults: {
         status: 'active',
+    },
+    rowAction: {
+        label: 'Tambah Cabang',
+        endpoint: '/branches',
+        defaults: {
+            is_active: true,
+        },
+        contextLabel: (business) => business.name,
+        fields: [
+            ['name', 'Nama Cabang', 'text', null, null, true],
+            ['code', 'Kode', 'text', null, null, true],
+            ['address', 'Alamat', 'textarea', null, null, false],
+            ['phone', 'Telepon', 'text'],
+            ['is_active', 'Cabang Aktif', 'checkbox'],
+        ],
+        buildPayload: (business, form) => ({
+            ...form,
+            business_id: business.id,
+        }),
     },
     columns: [
         ['name', 'Nama Bisnis'], ['slug', 'Slug'], ['email', 'Email Bisnis'], ['phone', 'Telepon Bisnis'], ['branches_count', 'Jumlah Cabang'], ['employee_count', 'Jumlah Karyawan'], ['status', 'Status'],

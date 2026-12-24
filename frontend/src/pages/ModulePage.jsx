@@ -1,4 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import {
+    useMutation,
+    useQueries,
+    useQuery,
+    useQueryClient,
+} from '@tanstack/react-query';
 import DataTable from 'react-data-table-component';
 import { PlusIcon, SearchIcon } from '../components/Icons';
 import api from '../lib/api';
@@ -71,38 +77,89 @@ function slugify(value) {
         .replace(/^-+|-+$/g, '');
 }
 
+async function fetchApiData(endpoint) {
+    const response = await api.get(endpoint);
+    return response.data.data || [];
+}
+
 export default function ModulePage({ config, title, subtitle, icon: Icon }) {
-    const [rows, setRows] = useState([]);
+    const queryClient = useQueryClient();
     const [search, setSearch] = useState('');
     const [filterValue, setFilterValue] = useState('');
-    const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState(null);
     const [form, setForm] = useState({});
+    const [rowActionRow, setRowActionRow] = useState(null);
+    const [rowActionForm, setRowActionForm] = useState({});
     const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
-    const [options, setOptions] = useState({});
-
-    async function loadRows() {
-        if (!config) return;
-        setLoading(true);
-        setError('');
-        try {
-            const response = await api.get(config.endpoint);
-            setRows(response.data.data || []);
-        } catch (requestError) {
-            setError(requestError.response?.data?.message || 'Gagal memuat data.');
-        } finally {
-            setLoading(false);
-        }
-    }
+    const {
+        data: rows = [],
+        isPending: loading,
+        error: queryError,
+    } = useQuery({
+        queryKey: ['module', config.endpoint],
+        queryFn: () => fetchApiData(config.endpoint),
+        staleTime: 30_000,
+    });
 
     useEffect(() => {
-        loadRows();
         setSearch('');
         setFilterValue('');
-        setOptions({});
     }, [config]);
+
+    const optionEndpoints = useMemo(() => [
+        ...new Set(config.fields.map((field) => field[3]).filter(Boolean)),
+    ], [config]);
+
+    const optionQueries = useQueries({
+        queries: optionEndpoints.map((endpoint) => ({
+            queryKey: ['api-options', endpoint],
+            queryFn: () => fetchApiData(endpoint),
+            enabled: modalOpen,
+            staleTime: 5 * 60_000,
+        })),
+    });
+
+    const options = useMemo(() => Object.fromEntries(
+        optionEndpoints.map((endpoint, index) => [
+            endpoint,
+            optionQueries[index]?.data || [],
+        ]),
+    ), [optionEndpoints, optionQueries]);
+
+    const saveMutation = useMutation({
+        mutationFn: async ({ editingRow, payload }) => {
+            if (editingRow) {
+                await api.put(`${config.endpoint}/${editingRow.id}`, payload);
+            } else {
+                await api.post(config.endpoint, payload);
+            }
+        },
+        onSuccess: async () => {
+            await queryClient.invalidateQueries({ queryKey: ['module', config.endpoint] });
+            setModalOpen(false);
+        },
+    });
+
+    const deleteMutation = useMutation({
+        mutationFn: (row) => api.delete(`${config.endpoint}/${row.id}`),
+        onSuccess: async () => {
+            await queryClient.invalidateQueries({ queryKey: ['module', config.endpoint] });
+        },
+    });
+
+    const rowActionMutation = useMutation({
+        mutationFn: (payload) => api.post(config.rowAction.endpoint, payload),
+        onSuccess: async () => {
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['module', config.endpoint] }),
+                queryClient.invalidateQueries({ queryKey: ['module', config.rowAction.endpoint] }),
+                queryClient.invalidateQueries({ queryKey: ['api-options', config.rowAction.endpoint] }),
+            ]);
+            setRowActionRow(null);
+        },
+    });
 
     const filterKey = config?.filterKey || ['status', 'is_active', 'role', 'payment_method']
         .find((key) => config?.columns.some(([columnKey]) => columnKey === key));
@@ -144,9 +201,14 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
         {
             name: 'Aksi',
             button: true,
-            width: '120px',
+            width: config.rowAction ? '230px' : '120px',
             cell: (row) => (
-                <div className="text-right">
+                <div className="flex justify-end gap-3">
+                    {config.rowAction && (
+                        <button type="button" onClick={() => openRowAction(row)} className="text-xs font-medium text-emerald-600 cursor-pointer transition hover:text-emerald-800">
+                            {config.rowAction.label}
+                        </button>
+                    )}
                     <button type="button" onClick={() => openModal(row)} className="mr-3 text-xs font-medium text-indigo-600 cursor-pointer transition hover:text-indigo-800">Edit</button>
                     <button type="button" onClick={() => deleteRow(row)} className="text-xs font-medium text-rose-600 cursor-pointer transition hover:text-rose-800">Hapus</button>
                 </div>
@@ -160,16 +222,29 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
         setSlugManuallyEdited(Boolean(row));
         setError('');
 
-        const endpoints = [...new Set(config.fields.map((field) => field[3]).filter(Boolean))];
-        await Promise.all(endpoints.map(async (endpoint) => {
-            try {
-                const response = await api.get(endpoint);
-                setOptions((current) => ({ ...current, [endpoint]: response.data.data || [] }));
-            } catch {
-                setOptions((current) => ({ ...current, [endpoint]: [] }));
-            }
-        }));
         setModalOpen(true);
+    }
+
+    function openRowAction(row) {
+        setRowActionRow(row);
+        setRowActionForm({ ...(config.rowAction.defaults || {}) });
+        setError('');
+    }
+
+    async function saveRowAction(event) {
+        event.preventDefault();
+        setError('');
+
+        const payload = config.rowAction.buildPayload(rowActionRow, rowActionForm);
+
+        try {
+            await rowActionMutation.mutateAsync(payload);
+        } catch (requestError) {
+            const validation = requestError.response?.data?.errors;
+            setError(validation
+                ? Object.values(validation).flat().join(' ')
+                : requestError.response?.data?.message || 'Gagal menyimpan data.');
+        }
     }
 
     function updateFormField(key, value) {
@@ -203,10 +278,7 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
         });
 
         try {
-            if (editing) await api.put(`${config.endpoint}/${editing.id}`, payload);
-            else await api.post(config.endpoint, payload);
-            setModalOpen(false);
-            await loadRows();
+            await saveMutation.mutateAsync({ editingRow: editing, payload });
         } catch (requestError) {
             const validation = requestError.response?.data?.errors;
             setError(validation
@@ -218,8 +290,7 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
     async function deleteRow(row) {
         if (!window.confirm(`Hapus data ${row.name || row.invoice_number || `#${row.id}`}?`)) return;
         try {
-            await api.delete(`${config.endpoint}/${row.id}`);
-            await loadRows();
+            await deleteMutation.mutateAsync(row);
         } catch (requestError) {
             setError(requestError.response?.data?.message || 'Gagal menghapus data.');
         }
@@ -239,7 +310,11 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
                 </button>
             </div>
 
-            {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+            {(error || queryError) && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                    {error || queryError?.response?.data?.message || 'Gagal memuat data.'}
+                </div>
+            )}
 
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
                 <DataTable
@@ -332,6 +407,49 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
                         </div>
                         <div className="mt-6 flex justify-end gap-3">
                             <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 transition cursor-pointer hover:bg-slate-100 hover:text-slate-600">Batal</button>
+                            <button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-indigo-700">Simpan</button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {rowActionRow && config.rowAction && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
+                    <form onSubmit={saveRowAction} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
+                        <h3 className="text-lg font-semibold text-slate-900">{config.rowAction.label}</h3>
+                        <p className="mt-1 text-sm text-slate-500">
+                            {config.rowAction.contextLabel
+                                ? config.rowAction.contextLabel(rowActionRow)
+                                : rowActionRow.name}
+                        </p>
+                        {error && <div className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>}
+                        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                            {config.rowAction.fields.map(([key, label, type, endpoint, choices, required = false]) => (
+                                <label key={key} className={type === 'textarea' ? 'sm:col-span-2' : ''}>
+                                    <span className="mb-1 block text-xs font-medium text-slate-600">
+                                        {label}
+                                        {required && <span aria-hidden="true" className="ml-1 text-red-600">*</span>}
+                                    </span>
+                                    {type === 'select' ? (
+                                        <select required={required} value={rowActionForm[key] ?? ''} onChange={(event) => setRowActionForm({ ...rowActionForm, [key]: event.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                                            <option value="" selected hidden disabled>Pilih {label}</option>
+                                            {(endpoint ? (options[endpoint] || []) : choices || []).map((choice) => {
+                                                const [value, text] = endpoint ? [choice.id, choice.name || choice.invoice_number || choice.code] : choice;
+                                                return <option key={value} value={value}>{text}</option>;
+                                            })}
+                                        </select>
+                                    ) : type === 'textarea' ? (
+                                        <textarea required={required} rows={3} value={rowActionForm[key] ?? ''} onChange={(event) => setRowActionForm({ ...rowActionForm, [key]: event.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                                    ) : type === 'checkbox' ? (
+                                        <input required={required} type="checkbox" checked={Boolean(rowActionForm[key] ?? true)} onChange={(event) => setRowActionForm({ ...rowActionForm, [key]: event.target.checked })} className="mt-2 h-4 w-4" />
+                                    ) : (
+                                        <input required={required} type={type} value={rowActionForm[key] ?? ''} onChange={(event) => setRowActionForm({ ...rowActionForm, [key]: event.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                                    )}
+                                </label>
+                            ))}
+                        </div>
+                        <div className="mt-6 flex justify-end gap-3">
+                            <button type="button" onClick={() => setRowActionRow(null)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 transition cursor-pointer hover:bg-slate-100 hover:text-slate-600">Batal</button>
                             <button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-indigo-700">Simpan</button>
                         </div>
                     </form>
