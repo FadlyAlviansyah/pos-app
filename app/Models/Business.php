@@ -12,6 +12,14 @@ class Business extends Model
 {
     use SoftDeletes;
 
+    protected static function booted():void
+    {
+        static::deleting(function (Business $business): void {
+            $business->branches()->delete();
+            $business->users()->delete();
+        });
+    }
+
     /**
      * Get the branches that belong to the business.
      */

@@ -99,6 +99,32 @@ export function UsersIcon(props) {
     );
 }
 
+export function BusinessIcon(props) {
+    return (
+        <IconBase {...props}>
+            <rect x="3" y="7" width="18" height="14" rx="2" />
+            <path d="M8 21V11h8v10" />
+            <path d="M8 7V3h8v4" />
+            <path d="M12 14v3" />
+        </IconBase>
+    );
+}
+
+export function BuildingOfficeIcon(props) {
+    return (
+        <IconBase {...props}>
+            <path d="M3 21v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4" />
+            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            <path d="M12 21v-7a4 4 0 0 1 4-4h4" />
+            <line x1="2" x2="22" y1="21" y2="21" />
+            <line x1="6" x2="6" y1="9" y2="9" />
+            <line x1="10" x2="10" y1="9" y2="9" />
+            <line x1="14" x2="14" y1="9" y2="9" />
+            <line x1="18" x2="18" y1="9" y2="9" />
+        </IconBase>
+    );
+}
+
 export function UserShieldIcon(props) {
     return (
         <IconBase {...props}>

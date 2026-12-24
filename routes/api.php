@@ -34,7 +34,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('customers', CustomerController::class);
     Route::apiResource('stocks', StockController::class);
     Route::apiResource('users', UserController::class);
-    Route::apiResource('businesses', BusinessController::class);
+    Route::apiResource('businesses', BusinessController::class)
+        ->middleware('role:admin');
+    Route::get('/branches/businesses', [BranchController::class, 'businessOptions'])
+        ->middleware('role:admin,owner');
     Route::apiResource('branches', BranchController::class);
     Route::apiResource('transactions', TransactionController::class);
     Route::get('/settings', [SettingController::class, 'show']);

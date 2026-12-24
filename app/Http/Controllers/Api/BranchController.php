@@ -4,14 +4,34 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Models\Business;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class BranchController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        return response()->json(['data' => Branch::with('business')->orderBy('name')->get()]);
+        $query = Branch::with(['business', 'users'])
+            ->withCount('users')
+            ->orderBy('name');
+
+        if ($request->user()?->role === 'owner') {
+            $query->where('business_id', $request->user()?->business_id);
+        }
+
+        return response()->json(['data' => $query->get()]);
+    }
+
+    public function businessOptions(Request $request): JsonResponse
+    {
+        $query = Business::query()->orderBy('name');
+
+        if ($request->user()?->role === 'owner') {
+            $query->whereKey($request->user()?->business_id);
+        }
+
+        return response()->json(['data' => $query->get(['id', 'name'])]);
     }
 
     public function store(Request $request): JsonResponse

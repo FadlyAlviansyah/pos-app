@@ -31,7 +31,7 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => 'Login berhasil.',
-            'user' => $user,
+            'user' => $user->load('branch:id,code,name'),
             'token' => $token,
         ]);
     }
@@ -42,7 +42,7 @@ class AuthController extends Controller
     public function me(Request $request): JsonResponse
     {
         return response()->json([
-            'user' => $request->user(),
+            'user' => $request->user()?->load('branch:id,code,name'),
         ]);
     }
 

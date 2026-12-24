@@ -2,10 +2,34 @@ import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { ALL_NAV_ITEMS } from './config/navigation';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import AppLayout from './layouts/AppLayout';
+import BusinessesPage from './pages/BusinessesPage';
+import BranchesPage from './pages/BranchesPage';
+import CategoriesPage from './pages/CategoriesPage';
+import CustomersPage from './pages/CustomersPage';
 import DashboardPage from './pages/DashboardPage';
+import InventoryPage from './pages/InventoryPage';
 import LoginPage from './pages/LoginPage';
-import ModuleSectionPage from './pages/ModuleSectionPage';
 import PosPage from './pages/PosPage';
+import ProductsPage from './pages/ProductsPage';
+import ReportsPage from './pages/ReportsPage';
+import SettingsPage from './pages/SettingsPage';
+import TransactionsPage from './pages/TransactionsPage';
+import UsersPage from './pages/UsersPage';
+import VouchersPage from './pages/VouchersPage';
+
+const PAGE_COMPONENTS = {
+    transactions: TransactionsPage,
+    products: ProductsPage,
+    categories: CategoriesPage,
+    inventory: InventoryPage,
+    customers: CustomersPage,
+    users: UsersPage,
+    businesses: BusinessesPage,
+    branches: BranchesPage,
+    reports: ReportsPage,
+    settings: SettingsPage,
+    vouchers: VouchersPage,
+};
 
 const MODULE_ITEMS = ALL_NAV_ITEMS.filter(
     (item) => item.id !== 'dashboard' && item.id !== 'pos',
@@ -53,9 +77,9 @@ function AppRoutes() {
 
                 {MODULE_ITEMS.map((item) => {
                     const isAdminOnly = !item.roles.includes('staff');
+                    const PageComponent = PAGE_COMPONENTS[item.id];
                     const element = (
-                        <ModuleSectionPage
-                            pageId={item.id}
+                        <PageComponent
                             title={item.label}
                             subtitle={item.subtitle}
                             icon={item.icon}

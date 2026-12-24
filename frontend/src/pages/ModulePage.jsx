@@ -1,0 +1,343 @@
+import { useEffect, useMemo, useState } from 'react';
+import DataTable from 'react-data-table-component';
+import { PlusIcon, SearchIcon } from '../components/Icons';
+import api from '../lib/api';
+
+const DATA_TABLE_STYLES = {
+    table: {
+        style: {
+            minWidth: '540px',
+        },
+    },
+    headRow: {
+        style: {
+            backgroundColor: '#f8fafc',
+            minHeight: '44px',
+        },
+    },
+    headCells: {
+        style: {
+            color: '#64748b',
+            fontSize: '12px',
+            fontWeight: '600',
+        },
+    },
+    rows: {
+        style: {
+            color: '#334155',
+            fontSize: '14px',
+            minHeight: '52px',
+        },
+    },
+    pagination: {
+        style: {
+            borderTop: '1px solid #e2e8f0',
+            color: '#64748b',
+            fontSize: '12px',
+        },
+    },
+};
+
+function getValue(row, path) {
+    return path.split('.').reduce((value, key) => value?.[key], row);
+}
+
+function formatValue(key, value) {
+    if (value === null || value === undefined || value === '') return '-';
+    if (key === 'price' || key === 'total') {
+        return `Rp ${Number(value).toLocaleString('id-ID')}`;
+    }
+    if (key === 'is_active') return value ? 'Aktif' : 'Nonaktif';
+    if (key === 'status') {
+        const statuses = {
+            completed: 'Selesai',
+            active: 'Aktif',
+            inactive: 'Nonaktif',
+            suspended: 'Ditangguhkan',
+        };
+        return statuses[String(value).toLowerCase()] || String(value);
+    }
+    if (key === 'created_at') return new Date(value).toLocaleString('id-ID');
+    return String(value);
+}
+
+function slugify(value) {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+}
+
+export default function ModulePage({ config, title, subtitle, icon: Icon }) {
+    const [rows, setRows] = useState([]);
+    const [search, setSearch] = useState('');
+    const [filterValue, setFilterValue] = useState('');
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [modalOpen, setModalOpen] = useState(false);
+    const [editing, setEditing] = useState(null);
+    const [form, setForm] = useState({});
+    const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
+    const [options, setOptions] = useState({});
+
+    async function loadRows() {
+        if (!config) return;
+        setLoading(true);
+        setError('');
+        try {
+            const response = await api.get(config.endpoint);
+            setRows(response.data.data || []);
+        } catch (requestError) {
+            setError(requestError.response?.data?.message || 'Gagal memuat data.');
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    useEffect(() => {
+        loadRows();
+        setSearch('');
+        setFilterValue('');
+        setOptions({});
+    }, [config]);
+
+    const filterKey = config?.filterKey || ['status', 'is_active', 'role', 'payment_method']
+        .find((key) => config?.columns.some(([columnKey]) => columnKey === key));
+
+    const filteredRows = useMemo(() => {
+        const term = search.trim().toLowerCase();
+        return rows.filter((row) => {
+            const matchesSearch = !term
+                || JSON.stringify(row).toLowerCase().includes(term);
+            const matchesFilter = !filterValue
+                || String(getValue(row, filterKey)) === filterValue;
+
+            return matchesSearch && matchesFilter;
+        });
+    }, [rows, search, filterValue, filterKey]);
+
+    const filterOptions = useMemo(() => {
+        if (!filterKey) return [];
+
+        const values = new Map();
+        rows.forEach((row) => {
+            const value = getValue(row, filterKey);
+            if (value !== null && value !== undefined && value !== '') {
+                values.set(String(value), formatValue(filterKey, value));
+            }
+        });
+
+        return [...values].map(([value, label]) => ({ value, label }));
+    }, [rows, filterKey]);
+
+    const tableColumns = config ? [
+        ...config.columns.map(([key, label]) => ({
+            name: label,
+            selector: (row) => getValue(row, key),
+            sortable: true,
+            wrap: true,
+            cell: (row) => formatValue(key, getValue(row, key)),
+        })),
+        {
+            name: 'Aksi',
+            button: true,
+            width: '120px',
+            cell: (row) => (
+                <div className="text-right">
+                    <button type="button" onClick={() => openModal(row)} className="mr-3 text-xs font-medium text-indigo-600 cursor-pointer transition hover:text-indigo-800">Edit</button>
+                    <button type="button" onClick={() => deleteRow(row)} className="text-xs font-medium text-rose-600 cursor-pointer transition hover:text-rose-800">Hapus</button>
+                </div>
+            ),
+        },
+    ] : [];
+
+    async function openModal(row = null) {
+        setEditing(row);
+        setForm(row ? { ...row } : { ...(config.defaults || {}) });
+        setSlugManuallyEdited(Boolean(row));
+        setError('');
+
+        const endpoints = [...new Set(config.fields.map((field) => field[3]).filter(Boolean))];
+        await Promise.all(endpoints.map(async (endpoint) => {
+            try {
+                const response = await api.get(endpoint);
+                setOptions((current) => ({ ...current, [endpoint]: response.data.data || [] }));
+            } catch {
+                setOptions((current) => ({ ...current, [endpoint]: [] }));
+            }
+        }));
+        setModalOpen(true);
+    }
+
+    function updateFormField(key, value) {
+        if (config.slugSource === 'name' && key === 'name' && !slugManuallyEdited) {
+            setForm((current) => ({
+                ...current,
+                name: value,
+                slug: slugify(value),
+            }));
+            return;
+        }
+
+        if (config.slugSource && key === 'slug') {
+            setSlugManuallyEdited(true);
+        }
+
+        setForm((current) => ({ ...current, [key]: value }));
+    }
+
+    async function saveRow(event) {
+        event.preventDefault();
+        setError('');
+
+        const payload = {};
+        config.fields.forEach(([key, , type, , , , , createOnly = false]) => {
+            if (createOnly && editing) return;
+            if (form[key] === '' || form[key] === undefined || form[key] === null) return;
+            if (type === 'checkbox') payload[key] = Boolean(form[key]);
+            else if (type === 'number') payload[key] = Number(form[key]);
+            else payload[key] = form[key];
+        });
+
+        try {
+            if (editing) await api.put(`${config.endpoint}/${editing.id}`, payload);
+            else await api.post(config.endpoint, payload);
+            setModalOpen(false);
+            await loadRows();
+        } catch (requestError) {
+            const validation = requestError.response?.data?.errors;
+            setError(validation
+                ? Object.values(validation).flat().join(' ')
+                : requestError.response?.data?.message || 'Gagal menyimpan data.');
+        }
+    }
+
+    async function deleteRow(row) {
+        if (!window.confirm(`Hapus data ${row.name || row.invoice_number || `#${row.id}`}?`)) return;
+        try {
+            await api.delete(`${config.endpoint}/${row.id}`);
+            await loadRows();
+        } catch (requestError) {
+            setError(requestError.response?.data?.message || 'Gagal menghapus data.');
+        }
+    }
+
+    return (
+        <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="flex items-start gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                        <Icon className="h-5 w-5" />
+                    </div>
+                    <div><h2 className="text-base font-semibold text-slate-900">{title}</h2><p className="text-sm text-slate-500">{subtitle}</p></div>
+                </div>
+                <button type="button" onClick={() => openModal()} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-indigo-700">
+                    <PlusIcon className="h-4 w-4" />{config.actionLabel}
+                </button>
+            </div>
+
+            {error && <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+                <DataTable
+                    columns={tableColumns}
+                    data={filteredRows}
+                    keyField="id"
+                    expandableRows={Boolean(config.expandableRowsComponent)}
+                    expandableRowsComponent={config.expandableRowsComponent}
+                    pagination
+                    paginationPerPage={10}
+                    paginationRowsPerPageOptions={[10, 25, 50]}
+                    paginationComponentOptions={{
+                        rowsPerPageText: 'Baris per halaman',
+                        rangeSeparatorText: 'dari',
+                    }}
+                    progressPending={loading}
+                    progressComponent={<div className="px-5 py-10 text-sm text-slate-500">Memuat data...</div>}
+                    noDataComponent={<div className="px-5 py-12 text-sm text-slate-500">Belum ada data.</div>}
+                    subHeader={
+                        <div className="flex w-full flex-wrap items-center gap-3 py-3">
+                            {config.searchPlaceholder && (
+                                <div className="relative w-full max-w-sm">
+                                    <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                                    <input
+                                        value={search}
+                                        onChange={(event) => setSearch(event.target.value)}
+                                        placeholder={config.searchPlaceholder}
+                                        className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm"
+                                    />
+                                </div>
+                            )}
+                            {(search || filterValue) && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setSearch('');
+                                        setFilterValue('');
+                                    }}
+                                    className="text-xs font-medium text-indigo-600 hover:text-indigo-800"
+                                >
+                                    Reset filter
+                                </button>
+                            )}
+                        </div>
+                    }
+                    subHeaderAlign="left"
+                    customStyles={DATA_TABLE_STYLES}
+                    highlightOnHover
+                    responsive
+                    fixedHeader
+                    fixedHeaderScrollHeight="520px"
+                    persistTableHead
+                />
+            </div>
+
+            {modalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
+                    <form onSubmit={saveRow} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
+                        <h3 className="text-lg font-semibold text-slate-900">{editing ? `Edit ${title}` : config.actionLabel}</h3>
+                        {error && <div className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>}
+                        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                            {config.fields.map(([key, label, type, endpoint, choices, required = false, requiredOnEdit = true, createOnly = false]) => {
+                                if (createOnly && editing) return null;
+                                const isRequired = required && (!editing || requiredOnEdit);
+
+                                return (
+                                    <label key={key} className={type === 'textarea' ? 'sm:col-span-2' : ''}>
+                                        <span className="mb-1 block text-xs font-medium text-slate-600">
+                                            {label}
+                                            {isRequired && <span aria-hidden="true" className="ml-1 text-red-600">*</span>}
+                                        </span>
+                                        {type === 'select' ? (
+                                            <select required={isRequired} value={form[key] ?? ''} onChange={(event) => updateFormField(key, event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                                                <option value=""  selected hidden disabled>Pilih {label}</option>
+                                                {(endpoint ? (options[endpoint] || []) : choices || []).map((choice) => {
+                                                    const [value, text] = endpoint ? [choice.id, choice.name || choice.invoice_number || choice.code] : choice;
+                                                    return <option key={value} value={value}>{text}</option>;
+                                                })}
+                                            </select>
+                                        ) : type === 'textarea' ? (
+                                            <textarea required={isRequired} rows={3} value={form[key] ?? ''} onChange={(event) => updateFormField(key, event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                                        ) : type === 'checkbox' ? (
+                                            <input required={isRequired} type="checkbox" checked={Boolean(form[key] ?? true)} onChange={(event) => updateFormField(key, event.target.checked)} className="mt-2 h-4 w-4" />
+                                        ) : (
+                                            <input required={isRequired} type={type} value={form[key] ?? ''} onChange={(event) => updateFormField(key, event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                                        )}
+                                    </label>
+                                );
+                            })}
+                        </div>
+                        <div className="mt-6 flex justify-end gap-3">
+                            <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 transition cursor-pointer hover:bg-slate-100 hover:text-slate-600">Batal</button>
+                            <button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-indigo-700">Simpan</button>
+                        </div>
+                    </form>
+                </div>
+            )}
+        </div>
+    );
+}
+
