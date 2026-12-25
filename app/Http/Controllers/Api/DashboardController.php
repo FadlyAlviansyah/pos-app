@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\BranchProduct;
+use App\Models\Product;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
 use Illuminate\Http\JsonResponse;
@@ -13,9 +13,6 @@ use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
-    /**
-     * Return KPI metrics, 7-day sales chart, payment breakdown, recent transactions, and low stock items.
-     */
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -25,10 +22,11 @@ class DashboardController extends Controller
 
         $todayStart = Carbon::today();
         $todayEnd = Carbon::today()->endOfDay();
+        $weekStart = Carbon::today()->subDays(6)->startOfDay();
 
         $todayQuery = Transaction::query()
             ->whereIn('status', ['completed', 'paid'])
-            ->whereBetween('transacted_at', [$todayStart, $todayEnd])
+            ->whereBetween('created_at', [$todayStart, $todayEnd])
             ->when($branchId !== null, fn ($query) => $query->where('branch_id', $branchId));
 
         $todaySales = (float) (clone $todayQuery)->sum('total');
@@ -36,18 +34,18 @@ class DashboardController extends Controller
         $todayItemsSold = (int) TransactionItem::query()
             ->whereHas('transaction', function ($query) use ($todayStart, $todayEnd, $branchId): void {
                 $query->whereIn('status', ['completed', 'paid'])
-                    ->whereBetween('transacted_at', [$todayStart, $todayEnd])
-                    ->when($branchId !== null, fn ($sub) => $sub->where('branch_id', $branchId));
+                    ->whereBetween('created_at', [$todayStart, $todayEnd])
+                    ->when($branchId !== null, fn ($subQuery) => $subQuery->where('branch_id', $branchId));
             })
             ->sum('quantity');
+        $averageOrder = $todayTransactions > 0
+            ? round($todaySales / $todayTransactions, 2)
+            : 0.0;
 
-        $averageOrder = $todayTransactions > 0 ? round($todaySales / $todayTransactions, 2) : 0.0;
-
-        $weekStart = Carbon::today()->subDays(6);
         $salesByDate = Transaction::query()
-            ->select(DB::raw('DATE(transacted_at) as sale_date'), DB::raw('SUM(total) as total'))
+            ->select(DB::raw('DATE(created_at) as sale_date'), DB::raw('SUM(total) as total'))
             ->whereIn('status', ['completed', 'paid'])
-            ->where('transacted_at', '>=', $weekStart)
+            ->where('created_at', '>=', $weekStart)
             ->when($branchId !== null, fn ($query) => $query->where('branch_id', $branchId))
             ->groupBy('sale_date')
             ->pluck('total', 'sale_date');
@@ -66,7 +64,7 @@ class DashboardController extends Controller
         $paymentRows = Transaction::query()
             ->select('payment_method', DB::raw('SUM(total) as amount'), DB::raw('COUNT(*) as count'))
             ->whereIn('status', ['completed', 'paid'])
-            ->whereBetween('transacted_at', [$todayStart, $todayEnd])
+            ->whereBetween('created_at', [$todayStart, $todayEnd])
             ->when($branchId !== null, fn ($query) => $query->where('branch_id', $branchId))
             ->groupBy('payment_method')
             ->get();
@@ -79,33 +77,24 @@ class DashboardController extends Controller
                 'method' => $row->payment_method,
                 'amount' => $amount,
                 'count' => (int) $row->count,
-                'percent' => $paymentTotal > 0 ? (int) round(($amount / $paymentTotal) * 100) : 0,
+                'percent' => $paymentTotal > 0
+                    ? (int) round(($amount / $paymentTotal) * 100)
+                    : 0,
             ];
         })->values();
 
         $recentTransactions = Transaction::query()
             ->with(['user:id,name', 'branch:id,code,name', 'customer:id,name'])
             ->when($branchId !== null, fn ($query) => $query->where('branch_id', $branchId))
-            ->latest('transacted_at')
+            ->latest('created_at')
             ->limit(5)
             ->get();
 
-        $lowStockItems = BranchProduct::query()
-            ->with(['product:id,sku,name', 'branch:id,code,name'])
+        $lowStockItems = Product::query()
             ->whereColumn('stock', '<=', 'min_stock')
-            ->when($branchId !== null, fn ($query) => $query->where('branch_id', $branchId))
             ->orderBy('stock')
             ->limit(5)
-            ->get()
-            ->map(fn (BranchProduct $row): array => [
-                'id' => $row->product_id,
-                'branch_id' => $row->branch_id,
-                'branch' => $row->branch,
-                'sku' => $row->product?->sku,
-                'name' => $row->product?->name,
-                'stock' => $row->stock,
-                'min_stock' => $row->min_stock,
-            ]);
+            ->get(['id', 'sku', 'name', 'stock', 'min_stock']);
 
         return response()->json([
             'branch_id' => $branchId,
