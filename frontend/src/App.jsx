@@ -14,6 +14,7 @@ import PosPage from './pages/PosPage';
 import CheckoutPage from './pages/CheckoutPage';
 import ProductsPage from './pages/ProductsPage';
 import ReportsPage from './pages/ReportsPage';
+import ServicesPage from './pages/ServicesPage';
 import SettingsPage from './pages/SettingsPage';
 import TransactionsPage from './pages/TransactionsPage';
 import UsersPage from './pages/UsersPage';
@@ -31,6 +32,7 @@ const queryClient = new QueryClient({
 const PAGE_COMPONENTS = {
     transactions: TransactionsPage,
     products: ProductsPage,
+    services: ServicesPage,
     categories: CategoriesPage,
     inventory: InventoryPage,
     customers: CustomersPage,

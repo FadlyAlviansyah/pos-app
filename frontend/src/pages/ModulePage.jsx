@@ -144,7 +144,10 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
             }
         },
         onSuccess: async () => {
-            await queryClient.invalidateQueries({ queryKey: ['module', config.endpoint] });
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['module', config.endpoint] }),
+                queryClient.invalidateQueries({ queryKey: ['api-options', config.endpoint] }),
+            ]);
             setModalOpen(false);
         },
     });
@@ -152,7 +155,10 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
     const deleteMutation = useMutation({
         mutationFn: (row) => api.delete(`${config.endpoint}/${row.id}`),
         onSuccess: async () => {
-            await queryClient.invalidateQueries({ queryKey: ['module', config.endpoint] });
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['module', config.endpoint] }),
+                queryClient.invalidateQueries({ queryKey: ['api-options', config.endpoint] }),
+            ]);
         },
     });
 

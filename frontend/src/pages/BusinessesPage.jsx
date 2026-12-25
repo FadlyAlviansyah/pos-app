@@ -71,7 +71,7 @@ const CONFIG = {
     ],
     fields: [
         ['name', 'Nama Bisnis', 'text', null, null, true],
-        ['slug', 'Slug', 'text'],
+        ['slug', 'Slug', 'text', null, null, true],
         ['email', 'Email Bisnis', 'email'],
         ['phone', 'Telepon Bisnis', 'text'],
         ['address', 'Alamat', 'textarea'],

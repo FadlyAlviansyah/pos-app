@@ -6,6 +6,7 @@ import {
     ChartBarIcon,
     DashboardIcon,
     PackageIcon,
+    ConciergeBellIcon,
     ReceiptIcon,
     SettingsIcon,
     TagIcon,
@@ -52,6 +53,14 @@ export const NAV_GROUPS = [
                 label: 'Produk',
                 subtitle: 'Kelola daftar produk, SKU/barcode, harga jual, dan ketersediaan.',
                 icon: PackageIcon,
+                roles: ['owner', 'manager'],
+            },
+            {
+                id: 'services',
+                path: '/services',
+                label: 'Layanan',
+                subtitle: 'Kelola daftar layanan yang ditawarkan.',
+                icon: ConciergeBellIcon,
                 roles: ['owner', 'manager'],
             },
             {

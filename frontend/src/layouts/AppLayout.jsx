@@ -149,7 +149,7 @@ export default function AppLayout() {
                 <button
                     type="button"
                     onClick={logout}
-                    className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 hover:text-red-600"
+                    className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition cursor-pointer hover:bg-slate-50 hover:text-red-600"
                 >
                     <LogoutIcon className="h-4 w-4" />
                     Keluar
