@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
+use App\Support\SoftDeleteAware;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class CustomerController extends Controller
 {
@@ -18,13 +20,22 @@ class CustomerController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:255', 'unique:customers,phone'],
+            'phone' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('customers', 'phone')->whereNull('deleted_at'),
+            ],
             'email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string'],
             'points' => ['sometimes', 'integer', 'min:0'],
         ]);
 
-        $customer = Customer::create($validated);
+        $customer = $validated['phone'] ?? null
+            ? SoftDeleteAware::restoreOrCreate(Customer::class, [
+                'phone' => $validated['phone'],
+            ], $validated)
+            : Customer::create($validated);
 
         return response()->json(['message' => 'Pelanggan berhasil dibuat.', 'data' => $customer], 201);
     }
@@ -38,7 +49,15 @@ class CustomerController extends Controller
     {
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
-            'phone' => ['sometimes', 'nullable', 'string', 'max:255', 'unique:customers,phone,'.$customer->id],
+            'phone' => [
+                'sometimes',
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('customers', 'phone')
+                    ->whereNull('deleted_at')
+                    ->ignore($customer->id),
+            ],
             'email' => ['sometimes', 'nullable', 'email', 'max:255'],
             'address' => ['sometimes', 'nullable', 'string'],
             'points' => ['sometimes', 'integer', 'min:0'],

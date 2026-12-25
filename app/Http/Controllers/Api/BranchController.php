@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Business;
+use App\Support\SoftDeleteAware;
+use App\Support\TenantScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -17,9 +19,7 @@ class BranchController extends Controller
             ->withCount('users')
             ->orderBy('name');
 
-        if (in_array($request->user()?->role, ['owner', 'manager'], true)) {
-            $query->where('business_id', $request->user()?->business_id);
-        }
+        TenantScope::apply($query, $request->user(), 'id');
 
         return response()->json(['data' => $query->get()]);
     }
@@ -52,7 +52,9 @@ class BranchController extends Controller
                 'string',
                 'max:255',
                 Rule::unique('branches', 'code')
-                    ->where(fn ($query) => $query->where('business_id', $businessId)),
+                    ->where(fn ($query) => $query
+                        ->where('business_id', $businessId)
+                        ->whereNull('deleted_at')),
             ],
             'name' => ['required', 'string', 'max:255'],
             'address' => ['nullable', 'string'],
@@ -64,18 +66,24 @@ class BranchController extends Controller
             $validated['business_id'] = $request->user()?->business_id;
         }
 
-        $branch = Branch::create($validated);
+        $branch = SoftDeleteAware::restoreOrCreate(Branch::class, [
+            'business_id' => $validated['business_id'],
+            'code' => $validated['code'],
+        ], $validated);
 
         return response()->json(['message' => 'Cabang berhasil dibuat.', 'data' => $branch->load('business')], 201);
     }
 
-    public function show(Branch $branch): JsonResponse
+    public function show(Request $request, string $branch): JsonResponse
     {
+        $branch = $this->findBranch($request, $branch);
+
         return response()->json(['data' => $branch->load('business')]);
     }
 
-    public function update(Request $request, Branch $branch): JsonResponse
+    public function update(Request $request, string $branch): JsonResponse
     {
+        $branch = $this->findBranch($request, $branch);
         $businessId = $request->input('business_id', $branch->business_id);
 
         $validated = $request->validate([
@@ -86,7 +94,9 @@ class BranchController extends Controller
                 'string',
                 'max:255',
                 Rule::unique('branches', 'code')
-                    ->where(fn ($query) => $query->where('business_id', $businessId))
+                    ->where(fn ($query) => $query
+                        ->where('business_id', $businessId)
+                        ->whereNull('deleted_at'))
                     ->ignore($branch->id),
             ],
             'name' => ['sometimes', 'required', 'string', 'max:255'],
@@ -99,10 +109,18 @@ class BranchController extends Controller
         return response()->json(['message' => 'Cabang berhasil diperbarui.', 'data' => $branch->load('business')]);
     }
 
-    public function destroy(Branch $branch): JsonResponse
+    public function destroy(Request $request, string $branch): JsonResponse
     {
+        $branch = $this->findBranch($request, $branch);
         $branch->delete();
 
         return response()->json(['message' => 'Cabang berhasil dihapus.']);
+    }
+
+    private function findBranch(Request $request, string $branch): Branch
+    {
+        return TenantScope::apply(Branch::query(), $request->user(), 'id')
+            ->whereKey($branch)
+            ->firstOrFail();
     }
 }

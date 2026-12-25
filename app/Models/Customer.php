@@ -31,4 +31,12 @@ class Customer extends Model
     {
         return $this->hasMany(Transaction::class);
     }
+
+    /**
+     * Get the service bookings made by the customer.
+     */
+    public function serviceBookings(): HasMany
+    {
+        return $this->hasMany(ServiceBooking::class);
+    }
 }

@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\SoftDeleteAware;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
@@ -19,7 +21,12 @@ class UserController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'email' => [
+                'required',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')->whereNull('deleted_at'),
+            ],
             'password' => ['required', 'string', 'min:6'],
             'role' => ['required', 'in:staff,manager,owner,admin'],
             'business_id' => ['nullable', 'exists:businesses,id'],
@@ -27,7 +34,9 @@ class UserController extends Controller
         ]);
 
         $validated['password'] = Hash::make($validated['password']);
-        $user = User::create($validated);
+        $user = SoftDeleteAware::restoreOrCreate(User::class, [
+            'email' => $validated['email'],
+        ], $validated);
 
         return response()->json(['message' => 'Pengguna berhasil dibuat.', 'data' => $user->load(['business', 'branch'])], 201);
     }
@@ -41,7 +50,15 @@ class UserController extends Controller
     {
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
-            'email' => ['sometimes', 'required', 'email', 'max:255', 'unique:users,email,'.$user->id],
+            'email' => [
+                'sometimes',
+                'required',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')
+                    ->whereNull('deleted_at')
+                    ->ignore($user->id),
+            ],
             'password' => ['sometimes', 'nullable', 'string', 'min:6'],
             'role' => ['sometimes', 'required', 'in:staff,manager,owner,admin'],
             'business_id' => ['sometimes', 'nullable', 'exists:businesses,id'],

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\Transaction;
+use App\Models\TransactionPaymentDetail;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -95,7 +96,6 @@ class MidtransController extends Controller
 
             $transaction = Transaction::create([
                 'invoice_number' => $invoiceNumber,
-                'midtrans_order_id' => $orderId,
                 'user_id' => $request->user()->id,
                 'branch_id' => $validated['branch_id'] ?? null,
                 'customer_id' => $validated['customer_id'] ?? null,
@@ -107,9 +107,14 @@ class MidtransController extends Controller
                 'paid_amount' => 0,
                 'change_amount' => 0,
                 'status' => 'pending',
-                'midtrans_status' => 'pending',
-                'payment_expired_at' => now()->addHour(),
                 'stock_processed' => true,
+            ]);
+
+            $paymentDetail = $transaction->paymentDetails()->create([
+                'gateway' => 'midtrans',
+                'gateway_reference' => $orderId,
+                'gateway_status' => 'pending',
+                'expires_at' => now()->addHour(),
             ]);
 
             foreach ($validated['items'] as $input) {
@@ -143,7 +148,7 @@ class MidtransController extends Controller
 
             $this->configureMidtrans();
             $snapToken = Snap::getSnapToken($params);
-            $transaction->update(['midtrans_snap_token' => $snapToken]);
+            $paymentDetail->update(['checkout_token' => $snapToken]);
 
             return [
                 'transaction' => $transaction->fresh(['items', 'customer', 'branch']),
@@ -162,7 +167,12 @@ class MidtransController extends Controller
 
     public function status(Request $request, Transaction $transaction): JsonResponse
     {
-        if (! $transaction->midtrans_order_id) {
+        $paymentDetail = $transaction->paymentDetails()
+            ->where('gateway', 'midtrans')
+            ->latest('id')
+            ->first();
+
+        if (! $paymentDetail || ! $paymentDetail->gateway_reference) {
             return response()->json([
                 'message' => 'Transaksi bukan transaksi Midtrans.',
                 'data' => ['status' => $transaction->status],
@@ -171,19 +181,28 @@ class MidtransController extends Controller
 
         try {
             $this->configureMidtrans();
-            $notification = MidtransTransaction::status($transaction->midtrans_order_id);
-            $this->applyMidtransStatus($transaction, (array) $notification);
+            $notification = MidtransTransaction::status($paymentDetail->gateway_reference);
+            $this->applyMidtransStatus(
+                $transaction,
+                (array) $notification,
+                (string) $paymentDetail->gateway_reference,
+            );
             $transaction->refresh();
+            $paymentDetail = $transaction->paymentDetails()
+                ->where('gateway', 'midtrans')
+                ->latest('id')
+                ->firstOrFail();
         } catch (\Throwable $exception) {
             report($exception);
+
             return response()->json([
                 'message' => 'Status Midtrans gagal diperiksa dari server.',
                 'data' => [
                     'id' => $transaction->id,
                     'invoice_number' => $transaction->invoice_number,
                     'status' => $transaction->status,
-                    'midtrans_status' => $transaction->midtrans_status,
-                    'midtrans_payment_type' => $transaction->midtrans_payment_type,
+                    'midtrans_status' => $paymentDetail->gateway_status,
+                    'midtrans_payment_type' => $paymentDetail->payment_type,
                     'total' => $transaction->total,
                     'synced' => false,
                 ],
@@ -195,8 +214,8 @@ class MidtransController extends Controller
                 'id' => $transaction->id,
                 'invoice_number' => $transaction->invoice_number,
                 'status' => $transaction->status,
-                'midtrans_status' => $transaction->midtrans_status,
-                'midtrans_payment_type' => $transaction->midtrans_payment_type,
+                'midtrans_status' => $paymentDetail->gateway_status,
+                'midtrans_payment_type' => $paymentDetail->payment_type,
                 'total' => $transaction->total,
                 'synced' => true,
             ],
@@ -218,13 +237,19 @@ class MidtransController extends Controller
             return response()->json(['message' => 'Invalid signature.'], 403);
         }
 
-        $transaction = Transaction::where('midtrans_order_id', $orderId)->first();
+        $paymentDetail = TransactionPaymentDetail::where('gateway', 'midtrans')
+            ->where('gateway_reference', $orderId)
+            ->first();
 
-        if (! $transaction) {
+        if (! $paymentDetail || ! $paymentDetail->transaction) {
             return response()->json(['message' => 'Transaksi tidak ditemukan.'], 404);
         }
 
-        $this->applyMidtransStatus($transaction, $payload);
+        $this->applyMidtransStatus(
+            $paymentDetail->transaction,
+            $payload,
+            (string) $paymentDetail->gateway_reference,
+        );
 
         return response()->json(['message' => 'Notifikasi diproses.']);
     }
@@ -238,10 +263,18 @@ class MidtransController extends Controller
         Config::$is3ds = true;
     }
 
-    private function applyMidtransStatus(Transaction $transaction, array $payload): void
-    {
-        DB::transaction(function () use ($transaction, $payload): void {
+    private function applyMidtransStatus(
+        Transaction $transaction,
+        array $payload,
+        string $gatewayReference,
+    ): void {
+        DB::transaction(function () use ($transaction, $payload, $gatewayReference): void {
             $locked = Transaction::whereKey($transaction->id)->lockForUpdate()->firstOrFail();
+            $paymentDetail = $locked->paymentDetails()
+                ->where('gateway', 'midtrans')
+                ->where('gateway_reference', $gatewayReference)
+                ->lockForUpdate()
+                ->firstOrFail();
 
             $midtransStatus = (string) ($payload['transaction_status'] ?? '');
             $fraudStatus = (string) ($payload['fraud_status'] ?? '');
@@ -261,21 +294,24 @@ class MidtransController extends Controller
 
             if (abs($grossAmount - (float) $locked->total) > 0.01) {
                 report('Midtrans gross_amount tidak cocok untuk transaksi '.$locked->id);
+
                 return;
             }
 
-            $locked->fill([
-                'midtrans_transaction_id' => $payload['transaction_id'] ?? $locked->midtrans_transaction_id,
-                'midtrans_status' => $midtransStatus,
-                'midtrans_payment_type' => $paymentType ?: $locked->midtrans_payment_type,
-                'midtrans_fraud_status' => $fraudStatus ?: $locked->midtrans_fraud_status,
-                'status' => $mappedStatus,
+            $paymentDetail->fill([
+                'gateway_transaction_id' => $payload['transaction_id'] ?? $paymentDetail->gateway_transaction_id,
+                'gateway_status' => $midtransStatus,
+                'payment_type' => $paymentType ?: $paymentDetail->payment_type,
+                'fraud_status' => $fraudStatus ?: $paymentDetail->fraud_status,
+                'raw_payload' => $payload,
             ]);
+
+            $locked->status = $mappedStatus;
 
             if ($mappedStatus === 'paid') {
                 $locked->paid_amount = $grossAmount;
                 $locked->change_amount = 0;
-                $locked->midtrans_settlement_at = now();
+                $paymentDetail->settled_at = now();
             }
 
             if (in_array($mappedStatus, ['cancelled', 'failed', 'expired'], true) && $locked->stock_processed) {
@@ -288,6 +324,7 @@ class MidtransController extends Controller
             }
 
             $locked->save();
+            $paymentDetail->save();
         });
 
         $transaction->refresh();

@@ -12,7 +12,7 @@ class Business extends Model
 {
     use SoftDeletes;
 
-    protected static function booted():void
+    protected static function booted(): void
     {
         static::deleting(function (Business $business): void {
             $business->branches()->delete();
@@ -34,5 +34,26 @@ class Business extends Model
     public function users(): HasMany
     {
         return $this->hasMany(User::class);
+    }
+
+    /**
+     * Get the service bookings that belong to the business.
+     */
+    public function serviceBookings(): HasMany
+    {
+        return $this->hasMany(ServiceBooking::class);
+    }
+
+    /**
+     * Get the services offered by the business.
+     */
+    public function services(): HasMany
+    {
+        return $this->hasMany(Service::class);
+    }
+
+    public function stocks(): HasMany
+    {
+        return $this->hasMany(Stock::class);
     }
 }

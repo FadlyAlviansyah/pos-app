@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Models\User;
+use App\Support\SoftDeleteAware;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class BusinessController extends Controller
 {
@@ -33,21 +35,32 @@ class BusinessController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'slug' => ['nullable', 'string', 'max:255', 'unique:businesses,slug'],
+            'slug' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('businesses', 'slug')->whereNull('deleted_at'),
+            ],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string'],
             'logo' => ['nullable', 'string', 'max:255'],
             'status' => ['required', 'in:active,inactive,suspended'],
             'owner_name' => ['required', 'string', 'max:255'],
-            'owner_email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'owner_email' => [
+                'required',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')->whereNull('deleted_at'),
+            ],
             'owner_password' => ['required', 'string', 'min:6'],
         ]);
 
         [$business, $owner] = DB::transaction(function () use ($validated): array {
-            $business = Business::create([
-                'name' => $validated['name'],
+            $business = SoftDeleteAware::restoreOrCreate(Business::class, [
                 'slug' => $validated['slug'],
+            ], [
+                'name' => $validated['name'],
                 'email' => $validated['email'] ?? null,
                 'phone' => $validated['phone'] ?? null,
                 'address' => $validated['address'] ?? null,
@@ -55,10 +68,11 @@ class BusinessController extends Controller
                 'status' => $validated['status'],
             ]);
 
-            $owner = User::create([
+            $owner = SoftDeleteAware::restoreOrCreate(User::class, [
+                'email' => $validated['owner_email'],
+            ], [
                 'business_id' => $business->id,
                 'name' => $validated['owner_name'],
-                'email' => $validated['owner_email'],
                 'role' => 'owner',
                 'password' => Hash::make($validated['owner_password']),
             ]);
@@ -82,7 +96,15 @@ class BusinessController extends Controller
     {
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
-            'slug' => ['sometimes', 'nullable', 'string', 'max:255', 'unique:businesses,slug,'.$business->id],
+            'slug' => [
+                'sometimes',
+                'nullable',
+                'string',
+                'max:255',
+                Rule::unique('businesses', 'slug')
+                    ->whereNull('deleted_at')
+                    ->ignore($business->id),
+            ],
             'email' => ['sometimes', 'nullable', 'email', 'max:255'],
             'phone' => ['sometimes', 'nullable', 'string', 'max:255'],
             'address' => ['sometimes', 'nullable', 'string'],

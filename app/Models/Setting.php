@@ -28,7 +28,7 @@ class Setting extends Model
      */
     public static function current(): self
     {
-        return self::query()->firstOrCreate(
+        $setting = self::withTrashed()->firstOrCreate(
             ['id' => 1],
             [
                 'store_name' => config('app.name', 'POS App Store'),
@@ -36,5 +36,11 @@ class Setting extends Model
                 'receipt_footer' => 'Terima kasih telah berbelanja!',
             ],
         );
+
+        if ($setting->trashed()) {
+            $setting->restore();
+        }
+
+        return $setting;
     }
 }

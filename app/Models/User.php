@@ -66,6 +66,14 @@ class User extends Authenticatable
     }
 
     /**
+     * Get the service bookings assigned to this employee.
+     */
+    public function serviceBookings(): HasMany
+    {
+        return $this->hasMany(ServiceBooking::class, 'employee_id');
+    }
+
+    /**
      * Determine whether the user has the admin role.
      */
     public function isAdmin(): bool

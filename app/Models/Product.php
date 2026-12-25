@@ -9,10 +9,36 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['category_id', 'sku', 'name', 'price', 'stock', 'min_stock', 'is_active'])]
+#[Fillable([
+    'business_id',
+    'branch_id',
+    'category_id',
+    'sku',
+    'name',
+    'price',
+    'stock',
+    'min_stock',
+    'is_active',
+])]
 class Product extends Model
 {
     use SoftDeletes;
+
+    /**
+     * Get the business that owns the product.
+     */
+    public function business(): BelongsTo
+    {
+        return $this->belongsTo(Business::class);
+    }
+
+    /**
+     * Get the branch that owns the product.
+     */
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
 
     /**
      * Get the attributes that should be cast.
