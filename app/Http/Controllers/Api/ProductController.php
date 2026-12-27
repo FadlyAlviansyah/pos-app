@@ -17,28 +17,26 @@ class ProductController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $user = $request->user();
-        $branchId = $this->resolveFilterBranchId($request);
-
-        $products = TenantScope::apply(Product::query(), $user)
+        $products = Product::query()
+            ->where('business_id', $request->user()->business_id)
             ->with([
                 'category',
-                'branchProducts' => function ($query) use ($branchId, $user): void {
+                'branchProducts' => function ($query) use ($request): void {
+
                     $query->with('branch:id,code,name,business_id')
-                        ->whereHas('branch', function ($branchQuery) use ($branchId, $user): void {
-                            if ($user->role !== 'admin') {
-                                $branchQuery->where('business_id', $user->business_id);
+                        ->whereHas('branch', function ($branchQuery) use ($request): void {
+                            if ($request->user()->role !== 'admin') {
+                                $branchQuery->where('business_id', $request->user()->business_id);
                             }
 
-                            if ($branchId !== null) {
-                                $branchQuery->whereKey($branchId);
+                            if ($request->filled('branch_id')) {
+                                $branchQuery->whereKey($request->integer('branch_id'));
                             }
                         });
                 },
             ])
             ->orderBy('name')
-            ->get()
-            ->map(fn (Product $product): array => $this->formatProduct($product, $branchId));
+            ->get();
 
         return response()->json(['data' => $products]);
     }

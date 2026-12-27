@@ -14,7 +14,8 @@ class ServiceController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $services = TenantScope::apply(Service::query(), $request->user())
+        $services = Service::query()
+            ->where('business_id', $request->user()->business_id)
             ->with('category')
             ->orderBy('name')
             ->get();

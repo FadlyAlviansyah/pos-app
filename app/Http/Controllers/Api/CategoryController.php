@@ -15,18 +15,19 @@ class CategoryController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $categories = TenantScope::apply(Category::query(), $request->user())
+        $categories = Category::query()
+            ->where('business_id', $request->user()->business_id)
             ->withCount(['products', 'services'])
             ->orderBy('name')
             ->get()
             ->map(function ($category) {
                 $products = $category->products_count ?? 0;
                 $services = $category->services_count ?? 0;
-    
+
                 $category->total_items = $products + $services;
-    
+
                 return $category;
-            });;
+            });
 
         return response()->json(['data' => $categories]);
     }

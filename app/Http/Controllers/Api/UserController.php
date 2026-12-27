@@ -22,11 +22,8 @@ class UserController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $users = TenantScope::apply(
-            User::query(),
-            $request->user(),
-            'business_id',
-        )
+        $users = User::query()
+            ->where('business_id', $request->user()->business_id)
             ->with(['business', 'branch'])
             ->latest()
             ->get();
