@@ -5,6 +5,7 @@ import {
     PlusIcon,
     SearchIcon,
 } from '../components/Icons';
+import { useAuth } from '../context/AuthContext';
 import api from '../lib/api';
 
 function formatRupiah(value) {
@@ -12,7 +13,13 @@ function formatRupiah(value) {
 }
 
 export default function PosPage() {
+    const { user } = useAuth();
     const navigate = useNavigate();
+    const canSwitchBranch = ['admin', 'owner'].includes(user?.role);
+    const [branches, setBranches] = useState([]);
+    const [selectedBranchId, setSelectedBranchId] = useState(
+        user?.branch_id ? String(user.branch_id) : '',
+    );
     const [search, setSearch] = useState('');
     const [activeCategory, setActiveCategory] = useState('Semua');
     const [cart, setCart] = useState([]);
@@ -21,12 +28,24 @@ export default function PosPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
-    async function loadPosData() {
+    useEffect(() => {
+        if (!canSwitchBranch) return;
+        api.get('/branches')
+            .then((response) => {
+                const list = response.data.data || [];
+                setBranches(list);
+                setSelectedBranchId((current) => current || (list[0]?.id ? String(list[0].id) : ''));
+            })
+            .catch(() => setBranches([]));
+    }, [canSwitchBranch]);
+
+    async function loadPosData(branchId) {
         setLoading(true);
         setError('');
         try {
+            const productUrl = branchId ? `/products?branch_id=${branchId}` : '/products';
             const [productResponse, categoryResponse] = await Promise.all([
-                api.get('/products'),
+                api.get(productUrl),
                 api.get('/categories'),
             ]);
             setProducts(productResponse.data.data || []);
@@ -39,8 +58,10 @@ export default function PosPage() {
     }
 
     useEffect(() => {
-        loadPosData();
-    }, []);
+        if (canSwitchBranch && !selectedBranchId) return;
+        loadPosData(selectedBranchId);
+        setCart([]);
+    }, [selectedBranchId, canSwitchBranch]);
 
     const filteredProducts = useMemo(() => {
         return products.filter((product) => {
@@ -56,7 +77,7 @@ export default function PosPage() {
 
             return matchCategory && matchSearch;
         });
-    }, [search, activeCategory]);
+    }, [products, search, activeCategory]);
 
     function addToCart(product) {
         if (product.stock <= 0) return;
@@ -95,6 +116,11 @@ export default function PosPage() {
     const tax = subtotal * 0.10;
     const total = subtotal + tax;
     function openOnlineCheckout() {
+        if (selectedBranchId) {
+            localStorage.setItem('pos_checkout_branch_id', String(selectedBranchId));
+        } else {
+            localStorage.removeItem('pos_checkout_branch_id');
+        }
         localStorage.setItem('pos_checkout_cart', JSON.stringify(
             cart.map((item) => ({
                 id: item.id,
@@ -127,6 +153,23 @@ export default function PosPage() {
                             className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                         />
                     </div>
+                    {canSwitchBranch ? (
+                        <select
+                            value={selectedBranchId}
+                            onChange={(event) => setSelectedBranchId(event.target.value)}
+                            className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        >
+                            {branches.map((branch) => (
+                                <option key={branch.id} value={branch.id}>
+                                    {branch.name}
+                                </option>
+                            ))}
+                        </select>
+                    ) : user?.branch?.name ? (
+                        <span className="shrink-0 rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium text-slate-700">
+                            {user.branch.name}
+                        </span>
+                    ) : null}
                     <div className="flex flex-wrap gap-2">
                         {['Semua', ...categories.map((category) => category.name)].map((category) => (
                             <button

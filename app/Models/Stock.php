@@ -12,9 +12,11 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'business_id',
     'branch_id',
     'user_id',
+    'type',
     'quantity',
     'stock_before',
     'stock_after',
+    'notes',
 ])]
 class Stock extends Model
 {

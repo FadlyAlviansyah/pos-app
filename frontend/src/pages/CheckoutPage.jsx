@@ -79,9 +79,10 @@ export default function CheckoutPage() {
         setError('');
 
         try {
+            const checkoutBranchId = localStorage.getItem('pos_checkout_branch_id') || user?.branch_id || null;
             const configResponse = await api.get('/payments/midtrans/config');
             const paymentResponse = await api.post('/payments/midtrans/snap', {
-                branch_id: user?.branch_id || null,
+                branch_id: checkoutBranchId ? Number(checkoutBranchId) : null,
                 items: cart.map((item) => ({
                     product_id: item.id,
                     quantity: item.qty,
@@ -124,6 +125,7 @@ export default function CheckoutPage() {
 
     function resetCheckout() {
         localStorage.removeItem('pos_checkout_cart');
+        localStorage.removeItem('pos_checkout_branch_id');
         localStorage.removeItem('pos_midtrans_transaction_id');
         navigate('/pos');
     }

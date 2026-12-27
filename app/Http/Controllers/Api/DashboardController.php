@@ -3,7 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Product;
+use App\Models\Branch;
+use App\Models\BranchProduct;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
 use Illuminate\Http\JsonResponse;
@@ -16,37 +17,63 @@ class DashboardController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $branchId = $user && $user->isAdmin()
-            ? ($request->filled('branch_id') ? $request->integer('branch_id') : null)
-            : $user?->branch_id;
+        $branchId = null;
+        $businessId = null;
+
+        if ($user) {
+            if ($user->isAdmin()) {
+                $branchId = $request->filled('branch_id') ? $request->integer('branch_id') : null;
+            } elseif (in_array($user->role, ['manager', 'staff'], true)) {
+                $businessId = (int) $user->business_id;
+                $branchId = $user->branch_id ? (int) $user->branch_id : null;
+            } else {
+                $businessId = (int) $user->business_id;
+                if ($request->filled('branch_id')) {
+                    $branchId = (int) Branch::query()
+                        ->where('business_id', $businessId)
+                        ->whereKey($request->integer('branch_id'))
+                        ->firstOrFail()
+                        ->id;
+                }
+            }
+        }
 
         $todayStart = Carbon::today();
         $todayEnd = Carbon::today()->endOfDay();
         $weekStart = Carbon::today()->subDays(6)->startOfDay();
 
+        $scopeTransactions = function ($query) use ($branchId, $businessId): void {
+            if ($branchId !== null) {
+                $query->where('branch_id', $branchId);
+            } elseif ($businessId !== null) {
+                $query->whereHas('branch', fn ($branchQuery) => $branchQuery->where('business_id', $businessId));
+            }
+        };
+
         $todayQuery = Transaction::query()
             ->whereIn('status', ['completed', 'paid'])
-            ->whereBetween('created_at', [$todayStart, $todayEnd])
-            ->when($branchId !== null, fn ($query) => $query->where('branch_id', $branchId));
+            ->whereBetween('created_at', [$todayStart, $todayEnd]);
+        $scopeTransactions($todayQuery);
 
         $todaySales = (float) (clone $todayQuery)->sum('total');
         $todayTransactions = (int) (clone $todayQuery)->count();
         $todayItemsSold = (int) TransactionItem::query()
-            ->whereHas('transaction', function ($query) use ($todayStart, $todayEnd, $branchId): void {
+            ->whereHas('transaction', function ($query) use ($todayStart, $todayEnd, $scopeTransactions): void {
                 $query->whereIn('status', ['completed', 'paid'])
-                    ->whereBetween('created_at', [$todayStart, $todayEnd])
-                    ->when($branchId !== null, fn ($subQuery) => $subQuery->where('branch_id', $branchId));
+                    ->whereBetween('created_at', [$todayStart, $todayEnd]);
+                $scopeTransactions($query);
             })
             ->sum('quantity');
         $averageOrder = $todayTransactions > 0
             ? round($todaySales / $todayTransactions, 2)
             : 0.0;
 
-        $salesByDate = Transaction::query()
+        $salesByDateQuery = Transaction::query()
             ->select(DB::raw('DATE(created_at) as sale_date'), DB::raw('SUM(total) as total'))
             ->whereIn('status', ['completed', 'paid'])
-            ->where('created_at', '>=', $weekStart)
-            ->when($branchId !== null, fn ($query) => $query->where('branch_id', $branchId))
+            ->where('created_at', '>=', $weekStart);
+        $scopeTransactions($salesByDateQuery);
+        $salesByDate = $salesByDateQuery
             ->groupBy('sale_date')
             ->pluck('total', 'sale_date');
 
@@ -61,13 +88,12 @@ class DashboardController extends Controller
             ];
         }
 
-        $paymentRows = Transaction::query()
+        $paymentQuery = Transaction::query()
             ->select('payment_method', DB::raw('SUM(total) as amount'), DB::raw('COUNT(*) as count'))
             ->whereIn('status', ['completed', 'paid'])
-            ->whereBetween('created_at', [$todayStart, $todayEnd])
-            ->when($branchId !== null, fn ($query) => $query->where('branch_id', $branchId))
-            ->groupBy('payment_method')
-            ->get();
+            ->whereBetween('created_at', [$todayStart, $todayEnd]);
+        $scopeTransactions($paymentQuery);
+        $paymentRows = $paymentQuery->groupBy('payment_method')->get();
 
         $paymentTotal = max((float) $paymentRows->sum('amount'), 0.0);
         $paymentMethods = $paymentRows->map(function ($row) use ($paymentTotal): array {
@@ -83,18 +109,37 @@ class DashboardController extends Controller
             ];
         })->values();
 
-        $recentTransactions = Transaction::query()
+        $recentTransactionsQuery = Transaction::query()
             ->with(['user:id,name', 'branch:id,code,name', 'customer:id,name'])
-            ->when($branchId !== null, fn ($query) => $query->where('branch_id', $branchId))
             ->latest('created_at')
-            ->limit(5)
-            ->get();
+            ->limit(5);
+        $scopeTransactions($recentTransactionsQuery);
+        $recentTransactions = $recentTransactionsQuery->get();
 
-        $lowStockItems = Product::query()
+        $lowStockItems = BranchProduct::query()
+            ->with(['product:id,sku,name,business_id', 'branch:id,code,name,business_id'])
+            ->whereHas('product')
+            ->whereHas('branch', function ($branchQuery) use ($branchId, $businessId): void {
+                if ($branchId !== null) {
+                    $branchQuery->whereKey($branchId);
+                } elseif ($businessId !== null) {
+                    $branchQuery->where('business_id', $businessId);
+                }
+            })
             ->whereColumn('stock', '<=', 'min_stock')
             ->orderBy('stock')
             ->limit(5)
-            ->get(['id', 'sku', 'name', 'stock', 'min_stock']);
+            ->get()
+            ->map(fn (BranchProduct $bp): array => [
+                'id' => $bp->id,
+                'product_id' => $bp->product_id,
+                'branch_id' => $bp->branch_id,
+                'branch_name' => $bp->branch?->name,
+                'sku' => $bp->product?->sku,
+                'name' => $bp->product?->name,
+                'stock' => (int) $bp->stock,
+                'min_stock' => (int) $bp->min_stock,
+            ]);
 
         return response()->json([
             'branch_id' => $branchId,

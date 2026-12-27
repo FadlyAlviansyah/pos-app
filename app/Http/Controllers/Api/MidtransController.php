@@ -3,13 +3,16 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Branch;
 use App\Models\Product;
 use App\Models\Transaction;
 use App\Models\TransactionPaymentDetail;
+use App\Support\BranchStock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Midtrans\Config;
 use Midtrans\Snap;
 use Midtrans\Transaction as MidtransTransaction;
@@ -49,27 +52,47 @@ class MidtransController extends Controller
             ], 503);
         }
 
+        $branch = BranchStock::resolveBranch(
+            $request->user(),
+            $request->filled('branch_id') ? $request->integer('branch_id') : null,
+        );
+
         $validated = $request->validate([
-            'branch_id' => ['nullable', 'exists:branches,id'],
+            'branch_id' => ['sometimes', 'nullable', 'exists:branches,id'],
             'customer_id' => ['nullable', 'exists:customers,id'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.product_id' => ['required', 'exists:products,id'],
+            'items.*.product_id' => [
+                'required',
+                Rule::exists('products', 'id')
+                    ->where(fn ($query) => $query
+                        ->where('business_id', $branch->business_id)
+                        ->whereNull('deleted_at')),
+            ],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
         ]);
 
-        $result = DB::transaction(function () use ($validated, $request): array {
+        $result = DB::transaction(function () use ($validated, $request, $branch): array {
             $subtotal = 0;
             $itemDetails = [];
+            $lineItems = [];
+            $invoiceNumber = 'INV-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4));
 
             foreach ($validated['items'] as $input) {
-                $product = Product::whereKey($input['product_id'])->lockForUpdate()->firstOrFail();
+                $product = Product::query()
+                    ->whereKey($input['product_id'])
+                    ->where('business_id', $branch->business_id)
+                    ->firstOrFail();
                 $quantity = (int) $input['quantity'];
 
-                if ($product->stock < $quantity) {
-                    abort(422, 'Stok '.$product->name.' tidak mencukupi.');
-                }
+                BranchStock::adjust(
+                    $branch,
+                    $product,
+                    -$quantity,
+                    $request->user()->id,
+                    'sale',
+                    'Penjualan '.$invoiceNumber,
+                );
 
-                $product->decrement('stock', $quantity);
                 $lineSubtotal = (float) $product->price * $quantity;
                 $subtotal += $lineSubtotal;
                 $itemDetails[] = [
@@ -77,6 +100,14 @@ class MidtransController extends Controller
                     'price' => (int) round((float) $product->price),
                     'quantity' => $quantity,
                     'name' => Str::limit($product->name, 50, ''),
+                ];
+                $lineItems[] = [
+                    'product_id' => $product->id,
+                    'product_name' => $product->name,
+                    'sku' => $product->sku,
+                    'price' => $product->price,
+                    'quantity' => $quantity,
+                    'subtotal' => $lineSubtotal,
                 ];
             }
 
@@ -91,13 +122,12 @@ class MidtransController extends Controller
                 'name' => 'Pajak 10%',
             ];
 
-            $invoiceNumber = 'INV-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4));
             $orderId = 'POS-'.$invoiceNumber;
 
             $transaction = Transaction::create([
                 'invoice_number' => $invoiceNumber,
                 'user_id' => $request->user()->id,
-                'branch_id' => $validated['branch_id'] ?? null,
+                'branch_id' => $branch->id,
                 'customer_id' => $validated['customer_id'] ?? null,
                 'payment_method' => 'midtrans',
                 'subtotal' => $subtotal,
@@ -117,17 +147,8 @@ class MidtransController extends Controller
                 'expires_at' => now()->addHour(),
             ]);
 
-            foreach ($validated['items'] as $input) {
-                $product = Product::whereKey($input['product_id'])->firstOrFail();
-                $quantity = (int) $input['quantity'];
-                $transaction->items()->create([
-                    'product_id' => $product->id,
-                    'product_name' => $product->name,
-                    'sku' => $product->sku,
-                    'price' => $product->price,
-                    'quantity' => $quantity,
-                    'subtotal' => (float) $product->price * $quantity,
-                ]);
+            foreach ($lineItems as $item) {
+                $transaction->items()->create($item);
             }
 
             $customer = $request->user();
@@ -315,9 +336,20 @@ class MidtransController extends Controller
             }
 
             if (in_array($mappedStatus, ['cancelled', 'failed', 'expired'], true) && $locked->stock_processed) {
-                foreach ($locked->items as $item) {
-                    if ($item->product_id) {
-                        Product::whereKey($item->product_id)->increment('stock', $item->quantity);
+                $branch = $locked->branch_id ? Branch::query()->find($locked->branch_id) : null;
+
+                if ($branch) {
+                    foreach ($locked->items as $item) {
+                        if ($item->product_id && ($product = Product::query()->find($item->product_id))) {
+                            BranchStock::adjust(
+                                $branch,
+                                $product,
+                                (int) $item->quantity,
+                                $locked->user_id,
+                                'sale_cancel',
+                                'Pembatalan Midtrans '.$locked->invoice_number,
+                            );
+                        }
                     }
                 }
                 $locked->stock_processed = false;

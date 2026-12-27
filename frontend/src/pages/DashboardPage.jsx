@@ -50,6 +50,7 @@ function formatStatus(status) {
 export default function DashboardPage() {
     const { user } = useAuth();
     const isAdmin = user?.role === 'admin';
+    const canManage = ['admin', 'owner', 'manager'].includes(user?.role);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [dashboard, setDashboard] = useState(null);
@@ -123,10 +124,10 @@ export default function DashboardPage() {
     ];
 
     const quickActions = [
-        { to: '/pos', label: 'Transaksi Baru', description: 'Buka layar kasir', icon: CashRegisterIcon, visible: true },
-        { to: '/products', label: 'Kelola Produk', description: 'Harga & stok barang', icon: PackageIcon, visible: isAdmin },
-        { to: '/reports', label: 'Lihat Laporan', description: 'Ringkasan omzet', icon: ChartBarIcon, visible: isAdmin },
-        { to: '/users', label: 'Kelola Pengguna', description: 'Akun admin & kasir', icon: UserShieldIcon, visible: isAdmin },
+        { to: '/pos', label: 'Transaksi Baru', description: 'Buka layar kasir', icon: CashRegisterIcon, visible: !isAdmin },
+        { to: '/products', label: 'Kelola Produk', description: 'Harga & stok barang', icon: PackageIcon, visible: ['owner', 'manager'].includes(user?.role) },
+        { to: '/reports', label: 'Lihat Laporan', description: 'Ringkasan omzet', icon: ChartBarIcon, visible: ['owner', 'manager'].includes(user?.role) },
+        { to: '/users', label: 'Kelola Pengguna', description: 'Akun admin & kasir', icon: UserShieldIcon, visible: canManage },
     ].filter((action) => action.visible);
 
     if (loading) {
@@ -305,7 +306,7 @@ export default function DashboardPage() {
                             <AlertTriangleIcon className="h-4 w-4 text-amber-500" />
                             <h2 className="text-sm font-semibold text-slate-900">Stok Menipis</h2>
                         </div>
-                        {isAdmin && <Link to="/inventory" className="text-xs font-medium text-indigo-600 hover:text-indigo-700">Atur stok →</Link>}
+                        {['owner', 'manager'].includes(user?.role) && <Link to="/inventory" className="text-xs font-medium text-indigo-600 hover:text-indigo-700">Atur stok →</Link>}
                     </div>
                     <ul className="divide-y divide-slate-100">
                         {lowStockItems.length === 0 ? (
@@ -314,7 +315,9 @@ export default function DashboardPage() {
                             <li key={item.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
                                 <div className="min-w-0">
                                     <p className="truncate text-sm font-medium text-slate-900">{item.name}</p>
-                                    <p className="text-xs text-slate-500">SKU: {item.sku} · Min. {item.min_stock}</p>
+                                    <p className="text-xs text-slate-500">
+                                        {item.branch_name ? `${item.branch_name} · ` : ''}SKU: {item.sku} · Min. {item.min_stock}
+                                    </p>
                                 </div>
                                 <span className="shrink-0 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
                                     Sisa {item.stock}

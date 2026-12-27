@@ -116,14 +116,17 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
     }), [config.fields, user?.role]);
 
     const optionEndpoints = useMemo(() => [
-        ...new Set(visibleFields.map((field) => field[3]).filter(Boolean)),
-    ], [visibleFields]);
+        ...new Set([
+            ...visibleFields.map((field) => field[3]),
+            ...(config.rowAction?.fields || []).map((field) => field[3]),
+        ].filter(Boolean)),
+    ], [visibleFields, config.rowAction]);
 
     const optionQueries = useQueries({
         queries: optionEndpoints.map((endpoint) => ({
             queryKey: ['api-options', endpoint],
             queryFn: () => fetchApiData(endpoint),
-            enabled: modalOpen,
+            enabled: modalOpen || Boolean(rowActionRow),
             staleTime: 5 * 60_000,
         })),
     });
@@ -169,6 +172,8 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
                 queryClient.invalidateQueries({ queryKey: ['module', config.endpoint] }),
                 queryClient.invalidateQueries({ queryKey: ['module', config.rowAction.endpoint] }),
                 queryClient.invalidateQueries({ queryKey: ['api-options', config.rowAction.endpoint] }),
+                queryClient.invalidateQueries({ queryKey: ['inventory-balances'] }),
+                queryClient.invalidateQueries({ queryKey: ['inventory-movements'] }),
             ]);
             setRowActionRow(null);
         },
@@ -405,7 +410,7 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
                                         </span>
                                         {type === 'select' ? (
                                             <select required={isRequired} value={form[key] ?? ''} onChange={(event) => updateFormField(key, event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                                                <option value=""  selected hidden disabled>Pilih {label}</option>
+                                                <option value="" hidden disabled>Pilih {label}</option>
                                                 {(endpoint ? (options[endpoint] || []) : choices || []).map((choice) => {
                                                     const [value, text] = endpoint ? [choice.id, choice.name || choice.invoice_number || choice.code] : choice;
                                                     return <option key={value} value={value}>{text}</option>;
@@ -449,7 +454,7 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
                                     </span>
                                     {type === 'select' ? (
                                         <select required={required} value={rowActionForm[key] ?? ''} onChange={(event) => setRowActionForm({ ...rowActionForm, [key]: event.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                                            <option value="" selected hidden disabled>Pilih {label}</option>
+                                            <option value="" hidden disabled>Pilih {label}</option>
                                             {(endpoint ? (options[endpoint] || []) : choices || []).map((choice) => {
                                                 const [value, text] = endpoint ? [choice.id, choice.name || choice.invoice_number || choice.code] : choice;
                                                 return <option key={value} value={value}>{text}</option>;

@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Business;
+use App\Support\BranchStock;
 use App\Support\SoftDeleteAware;
 use App\Support\TenantScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class BranchController extends Controller
@@ -66,10 +68,16 @@ class BranchController extends Controller
             $validated['business_id'] = $request->user()?->business_id;
         }
 
-        $branch = SoftDeleteAware::restoreOrCreate(Branch::class, [
-            'business_id' => $validated['business_id'],
-            'code' => $validated['code'],
-        ], $validated);
+        $branch = DB::transaction(function () use ($validated): Branch {
+            $branch = SoftDeleteAware::restoreOrCreate(Branch::class, [
+                'business_id' => $validated['business_id'],
+                'code' => $validated['code'],
+            ], $validated);
+
+            BranchStock::ensureForBranch($branch);
+
+            return $branch;
+        });
 
         return response()->json(['message' => 'Cabang berhasil dibuat.', 'data' => $branch->load('business')], 201);
     }

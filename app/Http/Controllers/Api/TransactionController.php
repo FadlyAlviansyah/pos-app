@@ -3,29 +3,38 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Branch;
 use App\Models\Product;
 use App\Models\Transaction;
-use App\Models\TransactionItem;
+use App\Support\BranchStock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class TransactionController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $transactions = Transaction::with(['user', 'customer', 'branch', 'items'])
-            ->latest()
-            ->get();
+        $query = Transaction::with(['user', 'customer', 'branch', 'items'])
+            ->latest();
 
-        return response()->json(['data' => $transactions]);
+        $this->applyScope($query, $request);
+
+        return response()->json(['data' => $query->get()]);
     }
 
     public function store(Request $request): JsonResponse
     {
+        $user = $request->user();
+        $branch = BranchStock::resolveBranch(
+            $user,
+            $request->filled('branch_id') ? $request->integer('branch_id') : null,
+        );
+
         $validated = $request->validate([
-            'branch_id' => ['nullable', 'exists:branches,id'],
+            'branch_id' => ['sometimes', 'nullable', 'exists:branches,id'],
             'customer_id' => ['nullable', 'exists:customers,id'],
             'payment_method' => ['required', 'in:cash,qris,transfer,debit'],
             'discount' => ['sometimes', 'numeric', 'min:0'],
@@ -34,20 +43,39 @@ class TransactionController extends Controller
             'status' => ['sometimes', 'in:completed,cancelled'],
             'notes' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.product_id' => ['required', 'exists:products,id'],
+            'items.*.product_id' => [
+                'required',
+                Rule::exists('products', 'id')
+                    ->where(fn ($query) => $query
+                        ->where('business_id', $branch->business_id)
+                        ->whereNull('deleted_at')),
+            ],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
         ]);
 
-        $transaction = DB::transaction(function () use ($validated, $request): Transaction {
+        $transaction = DB::transaction(function () use ($validated, $request, $branch): Transaction {
+            $status = $validated['status'] ?? 'completed';
+            $shouldDeduct = in_array($status, ['completed', 'paid'], true);
+            $invoiceNumber = 'INV-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4));
             $subtotal = 0;
             $items = [];
+            $productsToDeduct = [];
 
-            foreach ($validated['items'] ?? [] as $input) {
-                $product = Product::whereKey($input['product_id'])->lockForUpdate()->firstOrFail();
-                $quantity = $input['quantity'];
+            foreach ($validated['items'] as $input) {
+                $product = Product::query()
+                    ->whereKey($input['product_id'])
+                    ->where('business_id', $branch->business_id)
+                    ->firstOrFail();
+                $quantity = (int) $input['quantity'];
 
-                if (in_array($validated['status'] ?? 'completed', ['completed', 'paid'], true) && $product->stock < $quantity) {
-                    abort(422, 'Stok '.$product->name.' tidak mencukupi.');
+                if ($shouldDeduct) {
+                    $branchProduct = BranchStock::lockRecord($branch, $product);
+
+                    if ((int) $branchProduct->stock < $quantity) {
+                        abort(422, "Stok {$product->name} di cabang {$branch->name} tidak mencukupi (tersisa {$branchProduct->stock}).");
+                    }
+
+                    $productsToDeduct[] = ['product' => $product, 'quantity' => $quantity];
                 }
 
                 $lineSubtotal = (float) $product->price * $quantity;
@@ -60,10 +88,6 @@ class TransactionController extends Controller
                     'quantity' => $quantity,
                     'subtotal' => $lineSubtotal,
                 ];
-
-                if (in_array($validated['status'] ?? 'completed', ['completed', 'paid'], true)) {
-                    $product->decrement('stock', $quantity);
-                }
             }
 
             $discount = (float) ($validated['discount'] ?? 0);
@@ -76,9 +100,9 @@ class TransactionController extends Controller
             }
 
             $transaction = Transaction::create([
-                'invoice_number' => 'INV-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4)),
+                'invoice_number' => $invoiceNumber,
                 'user_id' => $request->user()->id,
-                'branch_id' => $validated['branch_id'] ?? null,
+                'branch_id' => $branch->id,
                 'customer_id' => $validated['customer_id'] ?? null,
                 'payment_method' => $validated['payment_method'],
                 'subtotal' => $subtotal,
@@ -87,12 +111,24 @@ class TransactionController extends Controller
                 'total' => $total,
                 'paid_amount' => $paid,
                 'change_amount' => max(0, $paid - $total),
-                'status' => $validated['status'] ?? 'completed',
+                'status' => $status,
+                'stock_processed' => $shouldDeduct,
                 'notes' => $validated['notes'] ?? null,
             ]);
 
             foreach ($items as $item) {
                 $transaction->items()->create($item);
+            }
+
+            foreach ($productsToDeduct as $entry) {
+                BranchStock::adjust(
+                    $branch,
+                    $entry['product'],
+                    -$entry['quantity'],
+                    $request->user()->id,
+                    'sale',
+                    'Penjualan '.$invoiceNumber,
+                );
             }
 
             return $transaction;
@@ -104,13 +140,17 @@ class TransactionController extends Controller
         ], 201);
     }
 
-    public function show(Transaction $transaction): JsonResponse
+    public function show(Request $request, string $transaction): JsonResponse
     {
+        $transaction = $this->findTransaction($request, $transaction);
+
         return response()->json(['data' => $transaction->load(['user', 'customer', 'branch', 'items'])]);
     }
 
-    public function update(Request $request, Transaction $transaction): JsonResponse
+    public function update(Request $request, string $transaction): JsonResponse
     {
+        $transaction = $this->findTransaction($request, $transaction);
+
         $validated = $request->validate([
             'branch_id' => ['sometimes', 'nullable', 'exists:branches,id'],
             'customer_id' => ['sometimes', 'nullable', 'exists:customers,id'],
@@ -122,26 +162,39 @@ class TransactionController extends Controller
             'notes' => ['sometimes', 'nullable', 'string'],
         ]);
 
-        $transaction = DB::transaction(function () use ($transaction, $validated): Transaction {
+        $transaction = DB::transaction(function () use ($transaction, $validated, $request): Transaction {
             $oldStatus = $transaction->status;
             $newStatus = $validated['status'] ?? $oldStatus;
+            $branch = $transaction->branch_id ? Branch::query()->find($transaction->branch_id) : null;
 
-            if (in_array($oldStatus, ['completed', 'paid'], true) && $newStatus === 'cancelled') {
+            if ($branch && in_array($oldStatus, ['completed', 'paid'], true) && $newStatus === 'cancelled') {
                 foreach ($transaction->items as $item) {
-                    if ($item->product_id) {
-                        Product::whereKey($item->product_id)->increment('stock', $item->quantity);
+                    if ($item->product_id && ($product = Product::query()->find($item->product_id))) {
+                        BranchStock::adjust(
+                            $branch,
+                            $product,
+                            (int) $item->quantity,
+                            $request->user()->id,
+                            'sale_cancel',
+                            'Pembatalan '.$transaction->invoice_number,
+                        );
                     }
                 }
-            } elseif ($oldStatus === 'cancelled' && in_array($newStatus, ['completed', 'paid'], true)) {
+                $validated['stock_processed'] = false;
+            } elseif ($branch && $oldStatus === 'cancelled' && in_array($newStatus, ['completed', 'paid'], true)) {
                 foreach ($transaction->items as $item) {
-                    if ($item->product_id) {
-                        $product = Product::whereKey($item->product_id)->lockForUpdate()->first();
-                        if ($product && $product->stock < $item->quantity) {
-                            abort(422, 'Stok '.$product->name.' tidak mencukupi.');
-                        }
-                        $product?->decrement('stock', $item->quantity);
+                    if ($item->product_id && ($product = Product::query()->find($item->product_id))) {
+                        BranchStock::adjust(
+                            $branch,
+                            $product,
+                            -(int) $item->quantity,
+                            $request->user()->id,
+                            'sale',
+                            'Penjualan '.$transaction->invoice_number,
+                        );
                     }
                 }
+                $validated['stock_processed'] = true;
             }
 
             if (isset($validated['paid_amount'])) {
@@ -169,13 +222,24 @@ class TransactionController extends Controller
         ]);
     }
 
-    public function destroy(Transaction $transaction): JsonResponse
+    public function destroy(Request $request, string $transaction): JsonResponse
     {
-        DB::transaction(function () use ($transaction): void {
-            if (in_array($transaction->status, ['completed', 'paid'], true)) {
+        $transaction = $this->findTransaction($request, $transaction);
+
+        DB::transaction(function () use ($transaction, $request): void {
+            $branch = $transaction->branch_id ? Branch::query()->find($transaction->branch_id) : null;
+
+            if ($branch && in_array($transaction->status, ['completed', 'paid'], true)) {
                 foreach ($transaction->items as $item) {
-                    if ($item->product_id) {
-                        Product::whereKey($item->product_id)->increment('stock', $item->quantity);
+                    if ($item->product_id && ($product = Product::query()->find($item->product_id))) {
+                        BranchStock::adjust(
+                            $branch,
+                            $product,
+                            (int) $item->quantity,
+                            $request->user()->id,
+                            'sale_cancel',
+                            'Hapus transaksi '.$transaction->invoice_number,
+                        );
                     }
                 }
             }
@@ -186,9 +250,10 @@ class TransactionController extends Controller
         return response()->json(['message' => 'Transaksi berhasil dihapus.']);
     }
 
-    public function summary(): JsonResponse
+    public function summary(Request $request): JsonResponse
     {
         $completed = Transaction::whereIn('status', ['completed', 'paid']);
+        $this->applyScope($completed, $request);
 
         return response()->json([
             'data' => [
@@ -199,5 +264,30 @@ class TransactionController extends Controller
                 'today_revenue' => (clone $completed)->whereDate('created_at', now()->toDateString())->sum('total'),
             ],
         ]);
+    }
+
+    private function applyScope($query, Request $request): void
+    {
+        $user = $request->user();
+
+        if (! $user || $user->role === 'admin') {
+            return;
+        }
+
+        if (in_array($user->role, ['manager', 'staff'], true)) {
+            $query->where('branch_id', $user->branch_id);
+
+            return;
+        }
+
+        $query->whereHas('branch', fn ($branchQuery) => $branchQuery->where('business_id', $user->business_id));
+    }
+
+    private function findTransaction(Request $request, string $transaction): Transaction
+    {
+        $query = Transaction::query()->whereKey($transaction);
+        $this->applyScope($query, $request);
+
+        return $query->firstOrFail();
     }
 }

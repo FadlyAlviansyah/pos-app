@@ -11,12 +11,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'business_id',
-    'branch_id',
     'category_id',
     'sku',
     'name',
     'price',
-    'stock',
     'min_stock',
     'is_active',
 ])]
@@ -33,14 +31,6 @@ class Product extends Model
     }
 
     /**
-     * Get the branch that owns the product.
-     */
-    public function branch(): BelongsTo
-    {
-        return $this->belongsTo(Branch::class);
-    }
-
-    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -49,7 +39,6 @@ class Product extends Model
     {
         return [
             'price' => 'decimal:2',
-            'stock' => 'integer',
             'min_stock' => 'integer',
             'is_active' => 'boolean',
         ];

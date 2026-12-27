@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\SoftDeleteAware;
+use App\Support\TenantScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -12,9 +13,18 @@ use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        return response()->json(['data' => User::with(['business', 'branch'])->orderBy('name')->get()]);
+        $users = TenantScope::apply(
+            User::query(),
+            $request->user(),
+            'business_id',
+        )
+            ->with(['business', 'branch'])
+            ->latest()
+            ->get();
+
+        return response()->json(['data' => $users]);
     }
 
     public function store(Request $request): JsonResponse

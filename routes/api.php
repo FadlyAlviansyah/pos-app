@@ -1,12 +1,12 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
-use App\Http\Controllers\Api\MidtransController;
 use App\Http\Controllers\Api\BranchController;
 use App\Http\Controllers\Api\BusinessController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\MidtransController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ServiceController;
 use App\Http\Controllers\Api\SettingController;
@@ -39,10 +39,25 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/payments/midtrans/snap', [MidtransController::class, 'createSnap']);
     Route::get('/payments/midtrans/status/{transaction}', [MidtransController::class, 'status']);
     Route::apiResource('categories', CategoryController::class);
-    Route::apiResource('products', ProductController::class);
+    Route::get('/products', [ProductController::class, 'index']);
+    Route::get('/products/{product}', [ProductController::class, 'show']);
+    Route::middleware('role:admin,owner,manager')->group(function () {
+        Route::post('/products', [ProductController::class, 'store']);
+        Route::put('/products/{product}', [ProductController::class, 'update']);
+        Route::patch('/products/{product}', [ProductController::class, 'update']);
+        Route::delete('/products/{product}', [ProductController::class, 'destroy']);
+    });
     Route::apiResource('services', ServiceController::class);
     Route::apiResource('customers', CustomerController::class);
-    Route::apiResource('stocks', StockController::class);
+    Route::get('/stocks/balances', [StockController::class, 'balances']);
+    Route::get('/stocks', [StockController::class, 'index']);
+    Route::get('/stocks/{stock}', [StockController::class, 'show']);
+    Route::middleware('role:admin,owner,manager')->group(function () {
+        Route::post('/stocks', [StockController::class, 'store']);
+        Route::put('/stocks/{stock}', [StockController::class, 'update']);
+        Route::patch('/stocks/{stock}', [StockController::class, 'update']);
+        Route::delete('/stocks/{stock}', [StockController::class, 'destroy']);
+    });
     Route::apiResource('users', UserController::class);
     Route::apiResource('businesses', BusinessController::class)
         ->middleware('role:admin');
