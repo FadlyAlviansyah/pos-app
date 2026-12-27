@@ -25,6 +25,12 @@ class PosSampleSeeder extends Seeder
      */
     public function run(): void
     {
+        $this->seedProductBusiness();
+        $this->seedServiceBusiness();
+    }
+
+    private function seedProductBusiness(): void
+    {
         $business = $this->updateOrCreateAndRestore(
             Business::class,
             ['slug' => 'kopi-kenangan'],
@@ -63,6 +69,30 @@ class PosSampleSeeder extends Seeder
                 'branch_id' => null,
                 'role' => 'owner',
                 'password' => Hash::make('kopken123'),
+            ]
+        );
+
+        $manager1 = $this->updateOrCreateAndRestore(
+            User::class,
+            ['email' => 'kopken-bgr01@gmail.com'],
+            [
+                'name' => 'Manager Kopken BGR-01',
+                'business_id' => $business->id,
+                'branch_id' => $branch->id,
+                'role' => 'manager',
+                'password' => Hash::make('kopken-bgr01'),
+            ]
+        );
+
+        $manager2 = $this->updateOrCreateAndRestore(
+            User::class,
+            ['email' => 'kopken-bgr02@gmail.com'],
+            [
+                'name' => 'Manager Kopken BGR-02',
+                'business_id' => $business->id,
+                'branch_id' => $secondBranch->id,
+                'role' => 'manager',
+                'password' => Hash::make('kopken-bgr02'),
             ]
         );
 
@@ -148,9 +178,10 @@ class PosSampleSeeder extends Seeder
 
         $customer = $this->updateOrCreateAndRestore(
             Customer::class,
-            ['phone' => '081234567890'],
+            ['phone' => '081224916688'],
             [
-                'name' => 'Pelanggan Umum',
+                'name' => 'Customer Kopken',
+                'business_id' => $business->id,
                 'email' => null,
                 'address' => null,
                 'points' => 0,
@@ -185,8 +216,6 @@ class PosSampleSeeder extends Seeder
                 'completed',
             );
         }
-
-        $this->seedServiceBusiness();
     }
 
     private function seedServiceBusiness(): void
@@ -287,11 +316,12 @@ class PosSampleSeeder extends Seeder
 
         $customer = $this->updateOrCreateAndRestore(
             Customer::class,
-            ['phone' => '081234567891'],
+            ['phone' => '088290754539'],
             [
-                'name' => 'Pelanggan Salon',
-                'email' => 'pelanggan.salon@example.test',
-                'address' => 'Jl. Mawar No. 5, Bogor',
+                'name' => 'Customer Salon',
+                'business_id' => $business->id,
+                'email' => null,
+                'address' => null,
                 'points' => 0,
             ],
         );

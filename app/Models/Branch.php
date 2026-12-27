@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\CascadesSoftDeletes;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 #[Fillable(['business_id', 'code', 'name', 'address', 'phone', 'is_active'])]
 class Branch extends Model
 {
-    use SoftDeletes;
+    use CascadesSoftDeletes, SoftDeletes;
 
     /**
      * Get the attributes that should be cast.
@@ -83,5 +84,17 @@ class Branch extends Model
     public function serviceBookings(): HasMany
     {
         return $this->hasMany(ServiceBooking::class);
+    }
+
+    protected function softDeleteChildren(): array
+    {
+        return [
+            'users',
+            'transactions',
+            'branchProducts',
+            'stocks',
+            'serviceBookings',
+            'customers',
+        ];
     }
 }

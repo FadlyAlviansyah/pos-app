@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\CascadesSoftDeletes;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,7 +21,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 ])]
 class Service extends Model
 {
-    use SoftDeletes;
+    use CascadesSoftDeletes, SoftDeletes;
 
     /**
      * Get the attributes that should be cast.
@@ -49,5 +50,10 @@ class Service extends Model
     public function serviceBookings(): HasMany
     {
         return $this->hasMany(ServiceBooking::class, 'service_id');
+    }
+
+    protected function softDeleteChildren(): array
+    {
+        return ['serviceBookings'];
     }
 }

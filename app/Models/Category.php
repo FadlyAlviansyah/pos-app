@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\CascadesSoftDeletes;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 #[Fillable(['business_id', 'name', 'slug'])]
 class Category extends Model
 {
-    use SoftDeletes;
+    use CascadesSoftDeletes, SoftDeletes;
 
     protected $appends = ['total_items'];
 
@@ -46,5 +47,10 @@ class Category extends Model
     public function services(): HasMany
     {
         return $this->hasMany(Service::class);
+    }
+
+    protected function softDeleteChildren(): array
+    {
+        return ['products', 'services'];
     }
 }

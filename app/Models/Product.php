@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\CascadesSoftDeletes;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,7 +21,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 ])]
 class Product extends Model
 {
-    use SoftDeletes;
+    use CascadesSoftDeletes, SoftDeletes;
 
     /**
      * Get the business that owns the product.
@@ -77,5 +78,15 @@ class Product extends Model
     public function stocks(): HasMany
     {
         return $this->hasMany(Stock::class);
+    }
+
+    public function transactionItems(): HasMany
+    {
+        return $this->hasMany(TransactionItem::class);
+    }
+
+    protected function softDeleteChildren(): array
+    {
+        return ['branchProducts', 'stocks', 'transactionItems'];
     }
 }

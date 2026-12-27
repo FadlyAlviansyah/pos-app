@@ -17,6 +17,7 @@ class SoftDeleteAware
         string $modelClass,
         array $attributes,
         array $values,
+        bool $updateExisting = true,
     ): Model {
         $record = $modelClass::withTrashed()->where($attributes)->first();
 
@@ -27,11 +28,15 @@ class SoftDeleteAware
             ]);
         }
 
-        if ($record->trashed()) {
+        $wasTrashed = $record->trashed();
+
+        if ($wasTrashed) {
             $record->restore();
         }
 
-        $record->fill($values)->save();
+        if ($wasTrashed || $updateExisting) {
+            $record->fill($values)->save();
+        }
 
         return $record;
     }

@@ -17,7 +17,6 @@ return new class extends Migration
             $table->string('sku')->unique();
             $table->string('name');
             $table->decimal('price', 12, 2);
-            $table->integer('stock')->default(0);
             $table->integer('min_stock')->default(5);
             $table->boolean('is_active')->default(true);
             $table->timestamps();

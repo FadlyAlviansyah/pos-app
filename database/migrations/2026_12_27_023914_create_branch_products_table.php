@@ -19,6 +19,7 @@ return new class extends Migration
             $table->integer('stock')->default(0);
             $table->integer('min_stock')->default(5);
             $table->timestamps();
+            $table->softDeletes();
 
             $table->unique(['branch_id', 'product_id']);
         });

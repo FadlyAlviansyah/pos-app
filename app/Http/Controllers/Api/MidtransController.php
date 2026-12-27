@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\Transaction;
 use App\Models\TransactionPaymentDetail;
 use App\Support\BranchStock;
+use App\Support\SoftDeleteAware;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -172,12 +173,18 @@ class MidtransController extends Controller
                 'points_redeemed' => $pointsRedeemed,
             ]);
 
-            $paymentDetail = $transaction->paymentDetails()->create([
-                'gateway' => 'midtrans',
-                'gateway_reference' => $orderId,
-                'gateway_status' => 'pending',
-                'expires_at' => now()->addHour(),
-            ]);
+            $paymentDetail = SoftDeleteAware::restoreOrCreate(
+                TransactionPaymentDetail::class,
+                [
+                    'gateway' => 'midtrans',
+                    'gateway_reference' => $orderId,
+                ],
+                [
+                    'transaction_id' => $transaction->id,
+                    'gateway_status' => 'pending',
+                    'expires_at' => now()->addHour(),
+                ],
+            );
 
             foreach ($lineItems as $item) {
                 $transaction->items()->create($item);

@@ -2,7 +2,6 @@ import ModulePage from './ModulePage';
 
 const CONFIG = {
     endpoint: '/transactions',
-    actionLabel: 'Tambah Transaksi',
     searchPlaceholder: 'Cari nomor struk atau metode pembayaran...',
     columns: [
         ['invoice_number', 'No. Struk'],

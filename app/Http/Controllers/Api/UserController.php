@@ -13,6 +13,13 @@ use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
+    private const ROLE_LEVEL = [
+        'staff' => 0,
+        'manager' => 1,
+        'owner' => 2,
+        'admin' => 3,
+    ];
+
     public function index(Request $request): JsonResponse
     {
         $users = TenantScope::apply(
@@ -43,6 +50,8 @@ class UserController extends Controller
             'branch_id' => ['nullable', 'exists:branches,id'],
         ]);
 
+        $this->ensureCanAssignRole($request, $validated['role']);
+
         $validated['password'] = Hash::make($validated['password']);
         $user = SoftDeleteAware::restoreOrCreate(User::class, [
             'email' => $validated['email'],
@@ -58,6 +67,8 @@ class UserController extends Controller
 
     public function update(Request $request, User $user): JsonResponse
     {
+        $this->ensureCanManage($request, $user);
+
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'email' => [
@@ -75,6 +86,10 @@ class UserController extends Controller
             'branch_id' => ['sometimes', 'nullable', 'exists:branches,id'],
         ]);
 
+        if (isset($validated['role'])) {
+            $this->ensureCanAssignRole($request, $validated['role']);
+        }
+
         if (empty($validated['password'])) {
             unset($validated['password']);
         } else {
@@ -86,10 +101,36 @@ class UserController extends Controller
         return response()->json(['message' => 'Pengguna berhasil diperbarui.', 'data' => $user->load(['business', 'branch'])]);
     }
 
-    public function destroy(User $user): JsonResponse
+    public function destroy(Request $request, User $user): JsonResponse
     {
+        $this->ensureCanManage($request, $user);
+
         $user->delete();
 
         return response()->json(['message' => 'Pengguna berhasil dihapus.']);
+    }
+
+    private function ensureCanManage(Request $request, User $target): void
+    {
+        $actor = $request->user();
+
+        abort_unless(
+            $actor instanceof User
+                && (self::ROLE_LEVEL[$actor->role] ?? -1) > (self::ROLE_LEVEL[$target->role] ?? -1),
+            403,
+            'Anda tidak dapat mengedit atau menghapus pengguna dengan role setingkat atau lebih tinggi.',
+        );
+    }
+
+    private function ensureCanAssignRole(Request $request, string $role): void
+    {
+        $actor = $request->user();
+
+        abort_unless(
+            $actor instanceof User
+                && (self::ROLE_LEVEL[$actor->role] ?? -1) > (self::ROLE_LEVEL[$role] ?? -1),
+            403,
+            'Anda hanya dapat membuat atau menetapkan role di bawah role Anda.',
+        );
     }
 }

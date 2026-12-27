@@ -13,13 +13,16 @@ return new class extends Migration
     {
         Schema::create('customers', function (Blueprint $table): void {
             $table->id();
+            $table->foreignId('business_id')->constrained()->cascadeOnDelete();
             $table->string('name');
-            $table->string('phone')->nullable()->unique();
+            $table->string('phone');
             $table->string('email')->nullable();
             $table->text('address')->nullable();
             $table->integer('points')->default(0);
             $table->timestamps();
             $table->softDeletes();
+
+            $table->unique(['business_id', 'phone']);
         });
     }
 

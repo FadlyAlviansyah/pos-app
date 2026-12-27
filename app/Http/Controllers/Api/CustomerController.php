@@ -11,28 +11,43 @@ use Illuminate\Validation\Rule;
 
 class CustomerController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        return response()->json(['data' => Customer::withCount('transactions')->orderBy('name')->get()]);
+        $customers = Customer::query()
+            ->where('business_id', $request->user()->business_id)
+            ->orderBy('name')
+            ->get();
+
+        return response()->json(['data' => $customers]);
     }
 
     public function store(Request $request): JsonResponse
     {
+        $user = $request->user();
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'phone' => [
                 'required',
                 'string',
                 'max:255',
-                Rule::unique('customers', 'phone')->whereNull('deleted_at'),
+                Rule::unique('customers', 'phone')
+                    ->where(fn ($query) => $query
+                        ->where('business_id', $user->business_id)
+                        ->whereNull('deleted_at')),
             ],
             'email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string'],
             'points' => ['sometimes', 'integer', 'min:0'],
         ]);
 
+        if ($user->business_id) {
+            $validated['business_id'] = $user->business_id;
+            $validated['branch_id'] = $user->branch_id;
+        }
+
         $customer = $validated['phone'] ?? null
             ? SoftDeleteAware::restoreOrCreate(Customer::class, [
+                'business_id' => $validated['business_id'],
                 'phone' => $validated['phone'],
             ], $validated)
             : Customer::create($validated);
@@ -55,7 +70,9 @@ class CustomerController extends Controller
                 'string',
                 'max:255',
                 Rule::unique('customers', 'phone')
-                    ->whereNull('deleted_at')
+                    ->where(fn ($query) => $query
+                        ->where('business_id', $customer->business_id)
+                        ->whereNull('deleted_at'))
                     ->ignore($customer->id),
             ],
             'email' => ['sometimes', 'nullable', 'email', 'max:255'],

@@ -71,7 +71,8 @@ class BranchStock
             ->get(['id', 'min_stock']);
 
         foreach ($products as $product) {
-            BranchProduct::query()->firstOrCreate(
+            SoftDeleteAware::restoreOrCreate(
+                BranchProduct::class,
                 [
                     'branch_id' => $branch->id,
                     'product_id' => $product->id,
@@ -80,6 +81,7 @@ class BranchStock
                     'stock' => 0,
                     'min_stock' => $product->min_stock,
                 ],
+                false,
             );
         }
     }
@@ -98,7 +100,8 @@ class BranchStock
             ->pluck('id');
 
         foreach ($branchIds as $branchId) {
-            BranchProduct::query()->firstOrCreate(
+            SoftDeleteAware::restoreOrCreate(
+                BranchProduct::class,
                 [
                     'branch_id' => $branchId,
                     'product_id' => $product->id,
@@ -107,6 +110,7 @@ class BranchStock
                     'stock' => 0,
                     'min_stock' => $product->min_stock,
                 ],
+                false,
             );
         }
     }
@@ -116,7 +120,8 @@ class BranchStock
      */
     public static function lockRecord(Branch $branch, Product $product): BranchProduct
     {
-        $record = BranchProduct::query()->firstOrCreate(
+        $record = SoftDeleteAware::restoreOrCreate(
+            BranchProduct::class,
             [
                 'branch_id' => $branch->id,
                 'product_id' => $product->id,
@@ -125,6 +130,7 @@ class BranchStock
                 'stock' => 0,
                 'min_stock' => $product->min_stock,
             ],
+            false,
         );
 
         return BranchProduct::query()

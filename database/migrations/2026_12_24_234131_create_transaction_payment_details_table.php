@@ -27,6 +27,7 @@ return new class extends Migration
             $table->timestamp('expires_at')->nullable();
             $table->json('raw_payload')->nullable();
             $table->timestamps();
+            $table->softDeletes();
 
             $table->unique(['gateway', 'gateway_reference']);
             $table->index(['gateway', 'gateway_status']);

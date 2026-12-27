@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\Pivot;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
     'branch_id',
@@ -14,6 +15,8 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
 ])]
 class BranchProduct extends Pivot
 {
+    use SoftDeletes;
+
     protected $table = 'branch_products';
 
     public $incrementing = true;

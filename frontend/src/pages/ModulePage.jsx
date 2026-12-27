@@ -217,20 +217,28 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
             cell: (row) => formatValue(key, getValue(row, key)),
         })),
         {
-            name: 'Aksi',
             button: true,
             width: config.rowAction ? '230px' : '120px',
-            cell: (row) => (
-                <div className="flex justify-end gap-3">
-                    {config.rowAction && (
-                        <button type="button" onClick={() => openRowAction(row)} className="text-xs font-medium text-emerald-600 cursor-pointer transition hover:text-emerald-800">
-                            {config.rowAction.label}
-                        </button>
-                    )}
-                    <button type="button" onClick={() => openModal(row)} className="mr-3 text-xs font-medium text-indigo-600 cursor-pointer transition hover:text-indigo-800">Edit</button>
-                    <button type="button" onClick={() => deleteRow(row)} className="text-xs font-medium text-rose-600 cursor-pointer transition hover:text-rose-800">Hapus</button>
-                </div>
-            ),
+            cell: (row) => {
+                const canEdit = config.canEditRow ? config.canEditRow(row, user) : true;
+                const canDelete = config.canDeleteRow ? config.canDeleteRow(row, user) : true;
+
+                return (
+                    <div className="flex justify-end gap-3">
+                        {config.rowAction && (
+                            <button type="button" onClick={() => openRowAction(row)} className="text-xs font-medium text-emerald-600 cursor-pointer transition hover:text-emerald-800">
+                                {config.rowAction.label}
+                            </button>
+                        )}
+                        {canEdit && (
+                            <button type="button" onClick={() => openModal(row)} className="mr-3 text-xs font-medium text-indigo-600 cursor-pointer transition hover:text-indigo-800">Edit</button>
+                        )}
+                        {canDelete && (
+                            <button type="button" onClick={() => deleteRow(row)} className="text-xs font-medium text-rose-600 cursor-pointer transition hover:text-rose-800">Hapus</button>
+                        )}
+                    </div>
+                );
+            },
         },
     ] : [];
 
@@ -327,9 +335,11 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
                     </div>
                     <div><h2 className="text-base font-semibold text-slate-900">{title}</h2><p className="text-sm text-slate-500">{subtitle}</p></div>
                 </div>
-                <button type="button" onClick={() => openModal()} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-indigo-700">
-                    <PlusIcon className="h-4 w-4" />{config.actionLabel}
-                </button>
+                {config.actionLabel && (
+                    <button type="button" onClick={() => openModal()} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-indigo-700">
+                        <PlusIcon className="h-4 w-4" />{config.actionLabel}
+                    </button>
+                )}
             </div>
 
             {(error || queryError) && (
@@ -343,6 +353,7 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
                     columns={tableColumns}
                     data={filteredRows}
                     keyField="id"
+                    headerSeparator={false}
                     expandableRows={Boolean(config.expandableRowsComponent)}
                     expandableRowsComponent={config.expandableRowsComponent}
                     pagination
@@ -401,6 +412,9 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
                             {visibleFields.map(([key, label, type, endpoint, choices, required = false, requiredOnEdit = true, createOnly = false]) => {
                                 if (createOnly && editing) return null;
                                 const isRequired = required && (!editing || requiredOnEdit);
+                                const fieldChoices = config.getFieldChoices
+                                    ? config.getFieldChoices(key, user, editing)
+                                    : null;
 
                                 return (
                                     <label key={key} className={type === 'textarea' ? 'sm:col-span-2' : ''}>
@@ -411,7 +425,7 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
                                         {type === 'select' ? (
                                             <select required={isRequired} value={form[key] ?? ''} onChange={(event) => updateFormField(key, event.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
                                                 <option value="" hidden disabled>Pilih {label}</option>
-                                                {(endpoint ? (options[endpoint] || []) : choices || []).map((choice) => {
+                                                {(endpoint ? (options[endpoint] || []) : (fieldChoices || choices || [])).map((choice) => {
                                                     const [value, text] = endpoint ? [choice.id, choice.name || choice.invoice_number || choice.code] : choice;
                                                     return <option key={value} value={value}>{text}</option>;
                                                 })}

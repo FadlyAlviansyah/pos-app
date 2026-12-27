@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\CascadesSoftDeletes;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,15 +11,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 #[Fillable(['name', 'slug', 'email', 'phone', 'address', 'logo', 'status'])]
 class Business extends Model
 {
-    use SoftDeletes;
-
-    protected static function booted(): void
-    {
-        static::deleting(function (Business $business): void {
-            $business->branches()->delete();
-            $business->users()->delete();
-        });
-    }
+    use CascadesSoftDeletes, SoftDeletes;
 
     /**
      * Get the branches that belong to the business.
@@ -34,6 +27,21 @@ class Business extends Model
     public function users(): HasMany
     {
         return $this->hasMany(User::class);
+    }
+
+    public function categories(): HasMany
+    {
+        return $this->hasMany(Category::class);
+    }
+
+    public function products(): HasMany
+    {
+        return $this->hasMany(Product::class);
+    }
+
+    public function customers(): HasMany
+    {
+        return $this->hasMany(Customer::class);
     }
 
     /**
@@ -55,5 +63,19 @@ class Business extends Model
     public function stocks(): HasMany
     {
         return $this->hasMany(Stock::class);
+    }
+
+    protected function softDeleteChildren(): array
+    {
+        return [
+            'branches',
+            'users',
+            'categories',
+            'products',
+            'customers',
+            'serviceBookings',
+            'services',
+            'stocks',
+        ];
     }
 }
