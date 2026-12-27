@@ -34,6 +34,8 @@ export default function CheckoutPage() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [result, setResult] = useState(null);
+    const [customer, setCustomer] = useState(null);
+    const [pointsRedeemed, setPointsRedeemed] = useState(0);
 
     useEffect(() => {
         if (isResultPage) {
@@ -48,6 +50,17 @@ export default function CheckoutPage() {
 
         try {
             setCart(JSON.parse(localStorage.getItem('pos_checkout_cart') || '[]'));
+            const customerId = localStorage.getItem('pos_checkout_customer_id');
+            if (customerId) {
+                api.get('/customers')
+                    .then((response) => {
+                        const found = (response.data.data || []).find(
+                            (item) => String(item.id) === String(customerId),
+                        );
+                        setCustomer(found || null);
+                    })
+                    .catch(() => setCustomer(null));
+            }
         } catch {
             setCart([]);
         }
@@ -57,8 +70,12 @@ export default function CheckoutPage() {
         () => cart.reduce((sum, item) => sum + Number(item.price) * Number(item.qty), 0),
         [cart],
     );
-    const tax = subtotal * 0.10;
-    const total = subtotal + tax;
+    const availableDiscount = customer
+        ? Math.min(Number(pointsRedeemed || 0), Number(customer.points || 0), Math.round(subtotal))
+        : 0;
+    const taxableSubtotal = Math.max(0, subtotal - availableDiscount);
+    const tax = taxableSubtotal * 0.10;
+    const total = taxableSubtotal + tax;
 
     async function refreshTransactionStatus(transactionId) {
         try {
@@ -83,6 +100,8 @@ export default function CheckoutPage() {
             const configResponse = await api.get('/payments/midtrans/config');
             const paymentResponse = await api.post('/payments/midtrans/snap', {
                 branch_id: checkoutBranchId ? Number(checkoutBranchId) : null,
+                customer_id: customer?.id || null,
+                points_redeemed: availableDiscount,
                 items: cart.map((item) => ({
                     product_id: item.id,
                     quantity: item.qty,
@@ -126,6 +145,7 @@ export default function CheckoutPage() {
     function resetCheckout() {
         localStorage.removeItem('pos_checkout_cart');
         localStorage.removeItem('pos_checkout_branch_id');
+        localStorage.removeItem('pos_checkout_customer_id');
         localStorage.removeItem('pos_midtrans_transaction_id');
         navigate('/pos');
     }
@@ -157,6 +177,12 @@ export default function CheckoutPage() {
                 {result?.midtrans_payment_type && (
                     <p className="mt-3 text-xs text-slate-500">
                         Metode: {result.midtrans_payment_type}
+                    </p>
+                )}
+                {isCompleted && (
+                    <p className="mt-2 text-xs font-medium text-emerald-700">
+                        Poin diperoleh: {result?.points_earned || 0}
+                        {result?.points_redeemed > 0 ? ` · Poin ditukar: ${result.points_redeemed}` : ''}
                     </p>
                 )}
                 <div className="mt-6 flex justify-center gap-3">
@@ -228,6 +254,32 @@ export default function CheckoutPage() {
                 <h2 className="text-sm font-semibold text-slate-900">Ringkasan Pembayaran</h2>
                 <div className="mt-4 space-y-3 text-sm">
                     <div className="flex justify-between"><span className="text-slate-600">Subtotal</span><span>{formatRupiah(subtotal)}</span></div>
+                    {customer && (
+                        <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3">
+                            <div className="flex items-center justify-between">
+                                <span className="font-medium text-slate-800">{customer.name}</span>
+                                <span className="text-xs text-indigo-700">{customer.points || 0} poin tersedia</span>
+                            </div>
+                            <label className="mt-3 block text-xs font-medium text-slate-600">
+                                Poin ditukar
+                                <input
+                                    type="number"
+                                    min="0"
+                                    max={Math.min(customer.points || 0, Math.round(subtotal))}
+                                    value={pointsRedeemed}
+                                    onChange={(event) => setPointsRedeemed(Math.max(0, Number(event.target.value || 0)))}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </label>
+                            <p className="mt-1 text-[11px] text-slate-500">1 poin = Rp1</p>
+                        </div>
+                    )}
+                    {availableDiscount > 0 && (
+                        <div className="flex justify-between text-emerald-700">
+                            <span>Diskon poin</span>
+                            <span>-{formatRupiah(availableDiscount)}</span>
+                        </div>
+                    )}
                     <div className="flex justify-between"><span className="text-slate-600">Pajak (10%)</span><span>{formatRupiah(tax)}</span></div>
                     <div className="flex justify-between border-t border-slate-200 pt-3 text-base font-semibold">
                         <span>Total</span><span>{formatRupiah(total)}</span>

@@ -25,8 +25,35 @@ export default function PosPage() {
     const [cart, setCart] = useState([]);
     const [products, setProducts] = useState([]);
     const [categories, setCategories] = useState([]);
+    const [customers, setCustomers] = useState([]);
+    const [customerSearch, setCustomerSearch] = useState('');
+    const [selectedCustomerId, setSelectedCustomerId] = useState('');
+    const [customerModalOpen, setCustomerModalOpen] = useState(false);
+    const [customerSaving, setCustomerSaving] = useState(false);
+    const [customerForm, setCustomerForm] = useState({
+        name: '',
+        phone: '',
+        email: '',
+        address: '',
+    });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const categoryNames = ['Semua', ...new Set(
+        categories
+            .map((category) => category.name)
+            .filter((name) => Boolean(name)),
+    )];
+    const filteredCustomers = useMemo(() => {
+        const query = customerSearch.trim().toLowerCase();
+        if (!query) return customers.slice(0, 6);
+        return customers.filter((customer) =>
+            customer.name?.toLowerCase().includes(query)
+            || customer.phone?.toLowerCase().includes(query),
+        ).slice(0, 6);
+    }, [customers, customerSearch]);
+    const selectedCustomer = customers.find(
+        (customer) => String(customer.id) === String(selectedCustomerId),
+    );
 
     useEffect(() => {
         if (!canSwitchBranch) return;
@@ -44,12 +71,14 @@ export default function PosPage() {
         setError('');
         try {
             const productUrl = branchId ? `/products?branch_id=${branchId}` : '/products';
-            const [productResponse, categoryResponse] = await Promise.all([
+            const [productResponse, categoryResponse, customerResponse] = await Promise.all([
                 api.get(productUrl),
                 api.get('/categories'),
+                api.get('/customers'),
             ]);
             setProducts(productResponse.data.data || []);
             setCategories(categoryResponse.data.data || []);
+            setCustomers(customerResponse.data.data || []);
         } catch (requestError) {
             setError(requestError.response?.data?.message || 'Gagal memuat data kasir.');
         } finally {
@@ -115,6 +144,36 @@ export default function PosPage() {
     const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
     const tax = subtotal * 0.10;
     const total = subtotal + tax;
+
+    async function createCustomer(event) {
+        event.preventDefault();
+        setCustomerSaving(true);
+        setError('');
+
+        try {
+            const response = await api.post('/customers', {
+                name: customerForm.name,
+                phone: customerForm.phone,
+                email: customerForm.email || null,
+                address: customerForm.address || null,
+                points: 0,
+            });
+            const customer = response.data.data;
+            setCustomers((current) => [...current, customer]);
+            setSelectedCustomerId(String(customer.id));
+            setCustomerSearch(customer.name);
+            setCustomerForm({ name: '', phone: '', email: '', address: '' });
+            setCustomerModalOpen(false);
+        } catch (requestError) {
+            const validation = requestError.response?.data?.errors;
+            setError(validation
+                ? Object.values(validation).flat().join(' ')
+                : requestError.response?.data?.message || 'Gagal menyimpan pelanggan.');
+        } finally {
+            setCustomerSaving(false);
+        }
+    }
+
     function openOnlineCheckout() {
         if (selectedBranchId) {
             localStorage.setItem('pos_checkout_branch_id', String(selectedBranchId));
@@ -131,6 +190,11 @@ export default function PosPage() {
                 qty: item.qty,
             })),
         ));
+        if (selectedCustomerId) {
+            localStorage.setItem('pos_checkout_customer_id', String(selectedCustomerId));
+        } else {
+            localStorage.removeItem('pos_checkout_customer_id');
+        }
         navigate('/checkout');
     }
 
@@ -171,7 +235,7 @@ export default function PosPage() {
                         </span>
                     ) : null}
                     <div className="flex flex-wrap gap-2">
-                        {['Semua', ...categories.map((category) => category.name)].map((category) => (
+                        {categoryNames.map((category) => (
                             <button
                                 key={category}
                                 type="button"
@@ -186,6 +250,92 @@ export default function PosPage() {
                             </button>
                         ))}
                     </div>
+
+                    {customerModalOpen && (
+                        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
+                            <form
+                                onSubmit={createCustomer}
+                                className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
+                            >
+                                <h3 className="text-lg font-semibold text-slate-900">
+                                    Tambah Pelanggan Baru
+                                </h3>
+                                <p className="mt-1 text-xs text-slate-500">
+                                    Pelanggan yang disimpan dapat dipilih dan dikumpulkan poinnya.
+                                </p>
+
+                                <div className="mt-5 space-y-4">
+                                    <label className="block text-xs font-medium text-slate-600">
+                                        Nama
+                                        <input
+                                            type="text"
+                                            required
+                                            value={customerForm.name}
+                                            onChange={(event) => setCustomerForm({
+                                                ...customerForm,
+                                                name: event.target.value,
+                                            })}
+                                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                        />
+                                    </label>
+                                    <label className="block text-xs font-medium text-slate-600">
+                                        Nomor Telepon
+                                        <input
+                                            type="tel"
+                                            required
+                                            value={customerForm.phone}
+                                            onChange={(event) => setCustomerForm({
+                                                ...customerForm,
+                                                phone: event.target.value,
+                                            })}
+                                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                        />
+                                    </label>
+                                    <label className="block text-xs font-medium text-slate-600">
+                                        Email (opsional)
+                                        <input
+                                            type="email"
+                                            value={customerForm.email}
+                                            onChange={(event) => setCustomerForm({
+                                                ...customerForm,
+                                                email: event.target.value,
+                                            })}
+                                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                        />
+                                    </label>
+                                    <label className="block text-xs font-medium text-slate-600">
+                                        Alamat (opsional)
+                                        <textarea
+                                            rows={3}
+                                            value={customerForm.address}
+                                            onChange={(event) => setCustomerForm({
+                                                ...customerForm,
+                                                address: event.target.value,
+                                            })}
+                                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                        />
+                                    </label>
+                                </div>
+
+                                <div className="mt-6 flex justify-end gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => setCustomerModalOpen(false)}
+                                        className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700"
+                                    >
+                                        Batal
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={customerSaving}
+                                        className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                                    >
+                                        {customerSaving ? 'Menyimpan...' : 'Simpan & Pilih'}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    )}
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -249,6 +399,70 @@ export default function PosPage() {
                 </div>
 
                 <div className="flex-1 p-5">
+                    <div className="mb-4 rounded-lg border border-slate-200 p-3">
+                        <div className="flex items-center justify-between">
+                            <label className="block text-xs font-medium text-slate-600">
+                                Pelanggan Terdaftar
+                            </label>
+                            <button
+                                type="button"
+                                onClick={() => setCustomerModalOpen(true)}
+                                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+                            >
+                                + Pelanggan Baru
+                            </button>
+                        </div>
+                        <label className="block">
+                            <div className="relative mt-1">
+                                <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                                <input
+                                    type="text"
+                                    value={customerSearch}
+                                    onChange={(event) => setCustomerSearch(event.target.value)}
+                                    placeholder="Cari nama atau nomor telepon..."
+                                    className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm"
+                                />
+                            </div>
+                        </label>
+                        {customerSearch.trim() !== '' && (
+                            <div className="mt-2 max-h-36 overflow-y-auto rounded-lg border border-slate-200">
+                                {filteredCustomers.length === 0 ? (
+                                    <p className="px-3 py-2 text-xs text-slate-500">Pelanggan tidak ditemukan.</p>
+                                ) : filteredCustomers.map((customer) => (
+                                    <button
+                                        type="button"
+                                        key={customer.id}
+                                        onClick={() => {
+                                            setSelectedCustomerId(String(customer.id));
+                                            setCustomerSearch(customer.name);
+                                        }}
+                                        className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-slate-50"
+                                    >
+                                        <span>
+                                            <span className="block font-medium text-slate-800">{customer.name}</span>
+                                            <span className="text-slate-500">{customer.phone || '-'}</span>
+                                        </span>
+                                        <span className="text-indigo-600">{customer.points || 0} poin</span>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                        {selectedCustomer && (
+                            <div className="mt-2 flex items-center justify-between text-xs">
+                                <span className="text-slate-600">{selectedCustomer.name}</span>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setSelectedCustomerId('');
+                                        setCustomerSearch('');
+                                    }}
+                                    className="font-medium text-rose-600"
+                                >
+                                    Hapus
+                                </button>
+                            </div>
+                        )}
+                    </div>
                     {cart.length === 0 ? (
                         <div className="flex h-48 flex-col items-center justify-center text-center">
                             <p className="text-sm font-medium text-slate-700">

@@ -23,6 +23,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'status',
     'notes',
     'stock_processed',
+    'points_redeemed',
+    'points_earned',
+    'points_awarded',
+    'points_redeemed_refunded',
 ])]
 class Transaction extends Model
 {
@@ -43,6 +47,10 @@ class Transaction extends Model
             'paid_amount' => 'decimal:2',
             'change_amount' => 'decimal:2',
             'stock_processed' => 'boolean',
+            'points_redeemed' => 'integer',
+            'points_earned' => 'integer',
+            'points_awarded' => 'boolean',
+            'points_redeemed_refunded' => 'boolean',
         ];
     }
 

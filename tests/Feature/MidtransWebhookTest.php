@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Transaction;
+use App\Models\TransactionPaymentDetail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -20,7 +21,6 @@ class MidtransWebhookTest extends TestCase
         $user = User::factory()->create();
         $transaction = Transaction::create([
             'invoice_number' => 'INV-TEST-65000',
-            'midtrans_order_id' => 'POS-INV-TEST-65000',
             'user_id' => $user->id,
             'payment_method' => 'midtrans',
             'subtotal' => 65000,
@@ -32,6 +32,15 @@ class MidtransWebhookTest extends TestCase
             'status' => 'pending',
             'midtrans_status' => 'pending',
             'stock_processed' => true,
+        ]);
+
+        TransactionPaymentDetail::create([
+            'transaction_id' => $transaction->id,
+            'gateway' => 'midtrans',
+            'gateway_reference' => 'POS-INV-TEST-65000',
+            'gateway_status' => 'pending',
+            'payment_type' => null,
+            'fraud_status' => null,
         ]);
 
         $payload = [
@@ -55,10 +64,13 @@ class MidtransWebhookTest extends TestCase
             ->assertOk();
 
         $transaction->refresh();
+        $paymentDetail = $transaction->paymentDetails()
+            ->where('gateway', 'midtrans')
+            ->firstOrFail();
 
         $this->assertSame('paid', $transaction->status);
-        $this->assertSame('settlement', $transaction->midtrans_status);
-        $this->assertSame('qris', $transaction->midtrans_payment_type);
+        $this->assertSame('settlement', $paymentDetail->gateway_status);
+        $this->assertSame('qris', $paymentDetail->payment_type);
         $this->assertSame('65000.00', $transaction->paid_amount);
     }
 

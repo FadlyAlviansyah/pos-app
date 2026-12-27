@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Transaction;
 use App\Models\TransactionPaymentDetail;
@@ -60,6 +61,7 @@ class MidtransController extends Controller
         $validated = $request->validate([
             'branch_id' => ['sometimes', 'nullable', 'exists:branches,id'],
             'customer_id' => ['nullable', 'exists:customers,id'],
+            'points_redeemed' => ['sometimes', 'integer', 'min:0'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => [
                 'required',
@@ -112,8 +114,37 @@ class MidtransController extends Controller
             }
 
             $discount = 0.0;
-            $tax = round($subtotal * 0.10, 2);
-            $total = $subtotal + $tax;
+            $pointsRedeemed = 0;
+            $customer = null;
+
+            if (! empty($validated['customer_id'])) {
+                $customer = Customer::query()->lockForUpdate()->findOrFail($validated['customer_id']);
+                $pointsRedeemed = min(
+                    (int) ($validated['points_redeemed'] ?? 0),
+                    (int) $customer->points,
+                    (int) round($subtotal),
+                );
+
+                if ($pointsRedeemed > 0) {
+                    $customer->decrement('points', $pointsRedeemed);
+                }
+                $discount = (float) $pointsRedeemed;
+            } elseif (! empty($validated['points_redeemed'])) {
+                abort(422, 'Pelanggan wajib dipilih untuk menukar poin.');
+            }
+
+            $taxableSubtotal = max(0, $subtotal - $discount);
+            $tax = round($taxableSubtotal * 0.10, 2);
+            $total = $taxableSubtotal + $tax;
+
+            if ($discount > 0) {
+                $itemDetails[] = [
+                    'id' => 'LOYALTY',
+                    'price' => -(int) round($discount),
+                    'quantity' => 1,
+                    'name' => 'Penukaran Poin',
+                ];
+            }
 
             $itemDetails[] = [
                 'id' => 'TAX',
@@ -138,6 +169,7 @@ class MidtransController extends Controller
                 'change_amount' => 0,
                 'status' => 'pending',
                 'stock_processed' => true,
+                'points_redeemed' => $pointsRedeemed,
             ]);
 
             $paymentDetail = $transaction->paymentDetails()->create([
@@ -225,6 +257,8 @@ class MidtransController extends Controller
                     'midtrans_status' => $paymentDetail->gateway_status,
                     'midtrans_payment_type' => $paymentDetail->payment_type,
                     'total' => $transaction->total,
+                    'points_earned' => $transaction->points_earned,
+                    'points_redeemed' => $transaction->points_redeemed,
                     'synced' => false,
                 ],
             ], 502);
@@ -238,6 +272,8 @@ class MidtransController extends Controller
                 'midtrans_status' => $paymentDetail->gateway_status,
                 'midtrans_payment_type' => $paymentDetail->payment_type,
                 'total' => $transaction->total,
+                'points_earned' => $transaction->points_earned,
+                'points_redeemed' => $transaction->points_redeemed,
                 'synced' => true,
             ],
         ]);
@@ -333,6 +369,43 @@ class MidtransController extends Controller
                 $locked->paid_amount = $grossAmount;
                 $locked->change_amount = 0;
                 $paymentDetail->settled_at = now();
+
+                if (! $locked->points_awarded && $locked->customer_id) {
+                    $customer = Customer::query()->lockForUpdate()->find($locked->customer_id);
+
+                    if ($customer) {
+                        $pointsEarned = (int) floor((float) $locked->subtotal / 1000) * 10;
+
+                        if ($pointsEarned > 0) {
+                            $customer->increment('points', $pointsEarned);
+                        }
+
+                        $locked->points_earned = $pointsEarned;
+                        $locked->points_awarded = true;
+                    }
+                }
+            }
+
+            if (in_array($mappedStatus, ['cancelled', 'failed', 'expired'], true)) {
+                if ($locked->customer_id) {
+                    $customer = Customer::query()->lockForUpdate()->find($locked->customer_id);
+
+                    if ($customer) {
+                        if ($locked->points_awarded && $locked->points_earned > 0) {
+                            $customer->decrement('points', min(
+                                (int) $locked->points_earned,
+                                (int) $customer->points,
+                            ));
+                            $locked->points_awarded = false;
+                            $locked->points_earned = 0;
+                        }
+
+                        if ($locked->points_redeemed > 0 && ! $locked->points_redeemed_refunded) {
+                            $customer->increment('points', (int) $locked->points_redeemed);
+                            $locked->points_redeemed_refunded = true;
+                        }
+                    }
+                }
             }
 
             if (in_array($mappedStatus, ['cancelled', 'failed', 'expired'], true) && $locked->stock_processed) {
