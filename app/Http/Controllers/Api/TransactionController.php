@@ -18,7 +18,7 @@ class TransactionController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = Transaction::with(['user', 'customer', 'branch', 'items'])
+        $query = Transaction::with(['user', 'customer', 'branch', 'items', 'paymentDetails'])
             ->latest();
 
         $this->applyScope($query, $request);
@@ -112,7 +112,7 @@ class TransactionController extends Controller
                 if ((int) $customer->points < $redeemedPoints) {
                     abort(422, "Poin {$customer->name} tidak mencukupi (tersedia {$customer->points} poin).");
                 }
-
+            
                 if ($redeemedPoints > $grossTotal) {
                     $redeemedPoints = (int) floor($grossTotal);
                 }

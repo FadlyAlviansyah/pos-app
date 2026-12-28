@@ -59,9 +59,16 @@ const CONFIG = {
     columns: [
         ['invoice_number', 'No. Struk'],
         ['created_at', 'Tanggal'],
-        ['payment_method', 'Metode'],
+        [
+            'payment_details.0.payment_type',
+            'Metode',
+            (value, row) => renderBadge(
+                METHODE_LABELS,
+                value || row.payment_method,
+            ),
+        ],
         ['total', 'Total'],
-        ['status', 'Status'],
+        ['status', 'Status', (value) => renderBadge(STATUS_LABELS, value)],
     ],
     fields: [
         ['branch_id', 'Cabang', 'select', '/branches'],
@@ -76,6 +83,50 @@ const CONFIG = {
         ['notes', 'Catatan', 'textarea'],
     ],
 };
+
+const METHODE_LABELS = {
+    qris: { text: 'Midtrans - QRIS', className: 'bg-blue-50 text-blue-700' },
+    bank_transfer: { text: 'Midtrans - Transfer Bank', className: 'bg-blue-50 text-blue-700' },
+    credit_card: { text: 'Midtrans - Kartu Kredit', className: 'bg-blue-50 text-blue-700' },
+    ovo: { text: 'Midtrans - OVO', className: 'bg-blue-50 text-blue-700' },
+    cstore: { text: 'Midtrans - Alfamart / Indomaret', className: 'bg-blue-50 text-blue-700' },
+    akulaku: { text: 'Midtrans - Akulaku', className: 'bg-blue-50 text-blue-700' },
+    gopay: { text: 'Midtrans - GoPay', className: 'bg-blue-50 text-blue-700' },
+    shopeepay: { text: 'Midtrans - ShopeePay', className: 'bg-blue-50 text-blue-700' },
+    dana: { text: 'Midtrans - DANA', className: 'bg-blue-50 text-blue-700' },
+    bca_va: { text: 'Midtrans - BCA Virtual Account', className: 'bg-blue-50 text-blue-700' },
+    bni_va: { text: 'Midtrans - BNI Virtual Account', className: 'bg-blue-50 text-blue-700' },
+    bri_va: { text: 'Midtrans - BRI Virtual Account', className: 'bg-blue-50 text-blue-700' },
+    mandiri_va: { text: 'Midtrans - Mandiri Virtual Account', className: 'bg-blue-50 text-blue-700' },
+    permata_va: { text: 'Midtrans - Permata Virtual Account', className: 'bg-blue-50 text-blue-700' },
+    bsi_va: { text: 'Midtrans - BSI Virtual Account', className: 'bg-blue-50 text-blue-700' },
+    bca_klikpay: { text: 'Midtrans - BCA KlikPay', className: 'bg-blue-50 text-blue-700' },
+    bca_klikbca: { text: 'Midtrans - KlikBCA', className: 'bg-blue-50 text-blue-700' },
+    bri_epay: { text: 'Midtrans - BRI E-Pay', className: 'bg-blue-50 text-blue-700' },
+    danamon_online: { text: 'Midtrans - Danamon Online Banking', className: 'bg-blue-50 text-blue-700' },
+    credit_card_3ds: { text: 'Midtrans - Kartu Kredit 3DS', className: 'bg-blue-50 text-blue-700' },
+    gopay_qr: { text: 'Midtrans - GoPay QR', className: 'bg-blue-50 text-blue-700' },
+    shopeepay_qr: { text: 'Midtrans - ShopeePay QR', className: 'bg-blue-50 text-blue-700' },
+    dana_qr: { text: 'Midtrans - DANA QR', className: 'bg-blue-50 text-blue-700' },
+    cash: { text: 'Tunai', className: 'bg-green-50 text-green-700' },
+};
+
+const STATUS_LABELS = {
+    paid: { text: 'Dibayar', className: 'bg-emerald-50 text-emerald-700'},
+    pending: { text: 'Menunggu', className: 'bg-yellow-50 text-yellow-700' },
+    cancelled: { text: 'Dibatalkan', className: 'bg-red-50 text-red-700' },
+};
+
+function renderBadge(labels, value) {
+    const badge = labels[String(value).toLowerCase()];
+    if (!badge) return value || '-';
+
+    return (
+        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${badge.className}`}>
+            {badge.text}
+        </span>
+    );
+}
 
 export default function TransactionsPage(props) {
     return <ModulePage config={CONFIG} {...props} />;

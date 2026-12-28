@@ -38,6 +38,11 @@ export default function CheckoutPage() {
     const [pointsRedeemed, setPointsRedeemed] = useState(0);
 
     useEffect(() => {
+        const savedRedeemedPoints = Number(localStorage.getItem('pos_checkout_redeemed_points') || 0);
+        if (savedRedeemedPoints > 0) {
+            setPointsRedeemed(savedRedeemedPoints);
+        }
+
         if (isResultPage) {
             const transactionId = localStorage.getItem('pos_midtrans_transaction_id');
             if (transactionId) {
@@ -52,13 +57,8 @@ export default function CheckoutPage() {
             setCart(JSON.parse(localStorage.getItem('pos_checkout_cart') || '[]'));
             const customerId = localStorage.getItem('pos_checkout_customer_id');
             if (customerId) {
-                api.get('/customers')
-                    .then((response) => {
-                        const found = (response.data.data || []).find(
-                            (item) => String(item.id) === String(customerId),
-                        );
-                        setCustomer(found || null);
-                    })
+                api.get(`/customers/${customerId}`)
+                    .then((response) => setCustomer(response.data.data || null))
                     .catch(() => setCustomer(null));
             }
         } catch {
@@ -97,10 +97,11 @@ export default function CheckoutPage() {
 
         try {
             const checkoutBranchId = localStorage.getItem('pos_checkout_branch_id') || user?.branch_id || null;
+            const checkoutCustomerId = localStorage.getItem('pos_checkout_customer_id') || customer?.id || null;
             const configResponse = await api.get('/payments/midtrans/config');
             const paymentResponse = await api.post('/payments/midtrans/snap', {
                 branch_id: checkoutBranchId ? Number(checkoutBranchId) : null,
-                customer_id: customer?.id || null,
+                customer_id: checkoutCustomerId ? Number(checkoutCustomerId) : null,
                 points_redeemed: availableDiscount,
                 items: cart.map((item) => ({
                     product_id: item.id,
@@ -146,6 +147,7 @@ export default function CheckoutPage() {
         localStorage.removeItem('pos_checkout_cart');
         localStorage.removeItem('pos_checkout_branch_id');
         localStorage.removeItem('pos_checkout_customer_id');
+        localStorage.removeItem('pos_checkout_redeemed_points');
         localStorage.removeItem('pos_midtrans_transaction_id');
         navigate('/pos');
     }

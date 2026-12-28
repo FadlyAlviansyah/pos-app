@@ -209,12 +209,15 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
     }, [rows, filterKey]);
 
     const tableColumns = config ? [
-        ...config.columns.map(([key, label]) => ({
+        ...config.columns.map(([key, label, renderCell]) => ({
             name: label,
             selector: (row) => getValue(row, key),
             sortable: true,
             wrap: true,
-            cell: (row) => formatValue(key, getValue(row, key)),
+            cell: (row) => {
+                const value = getValue(row, key);
+                return renderCell ? renderCell(value, row) : formatValue(key, value);
+            },
         })),
         {
             button: true,

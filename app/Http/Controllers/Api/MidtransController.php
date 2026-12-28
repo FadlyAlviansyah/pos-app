@@ -159,8 +159,8 @@ class MidtransController extends Controller
             $transaction = Transaction::create([
                 'invoice_number' => $invoiceNumber,
                 'user_id' => $request->user()->id,
+                'customer_id'=> $validated['customer_id'] ?? null,
                 'branch_id' => $branch->id,
-                'customer_id' => $validated['customer_id'] ?? null,
                 'payment_method' => 'midtrans',
                 'subtotal' => $subtotal,
                 'discount' => $discount,
@@ -190,7 +190,7 @@ class MidtransController extends Controller
                 $transaction->items()->create($item);
             }
 
-            $customer = $request->user();
+            $payer = $request->user();
             $params = [
                 'transaction_details' => [
                     'order_id' => $orderId,
@@ -198,8 +198,8 @@ class MidtransController extends Controller
                 ],
                 'item_details' => $itemDetails,
                 'customer_details' => [
-                    'first_name' => Str::limit((string) $customer->name, 50, ''),
-                    'email' => $customer->email,
+                    'name' => $payer->name,
+                    'phone' => $payer->phone,
                 ],
                 'callbacks' => [
                     'finish' => Str::before((string) env('FRONTEND_URL', 'http://localhost:5173'), ',').'/checkout/result',

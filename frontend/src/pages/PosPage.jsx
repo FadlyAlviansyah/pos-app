@@ -187,6 +187,13 @@ export default function PosPage() {
         } else {
             localStorage.removeItem('pos_checkout_branch_id');
         }
+    
+        if (selectedCustomerId) {
+            localStorage.setItem('pos_checkout_customer_id', String(selectedCustomerId));
+        } else {
+            localStorage.removeItem('pos_checkout_customer_id');
+        }
+    
         localStorage.setItem('pos_checkout_cart', JSON.stringify(
             cart.map((item) => ({
                 id: item.id,
@@ -197,11 +204,13 @@ export default function PosPage() {
                 qty: item.qty,
             })),
         ));
+    
         if (selectedCustomerId && validRedeemedPoints > 0) {
             localStorage.setItem('pos_checkout_redeemed_points', String(validRedeemedPoints));
         } else {
             localStorage.removeItem('pos_checkout_redeemed_points');
         }
+    
         navigate('/checkout');
     }
 
