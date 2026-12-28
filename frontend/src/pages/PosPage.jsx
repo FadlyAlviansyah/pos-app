@@ -36,6 +36,7 @@ export default function PosPage() {
         email: '',
         address: '',
     });
+    const [redeemedPoints, setRedeemedPoints] = useState(0);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const categoryNames = ['Semua', ...new Set(
@@ -143,7 +144,13 @@ export default function PosPage() {
 
     const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
     const tax = subtotal * 0.10;
-    const total = subtotal + tax;
+    const grossTotal = subtotal + tax;
+    const maxRedeemablePoints = selectedCustomer
+        ? Math.min(Number(selectedCustomer.points || 0), Math.floor(grossTotal))
+        : 0;
+    const validRedeemedPoints = Math.min(redeemedPoints, maxRedeemablePoints);
+    const total = Math.max(0, grossTotal - validRedeemedPoints);
+    const pointsEarned = selectedCustomer ? Math.floor(total / 1000) * 10 : 0;
 
     async function createCustomer(event) {
         event.preventDefault();
@@ -190,17 +197,34 @@ export default function PosPage() {
                 qty: item.qty,
             })),
         ));
-        if (selectedCustomerId) {
-            localStorage.setItem('pos_checkout_customer_id', String(selectedCustomerId));
+        if (selectedCustomerId && validRedeemedPoints > 0) {
+            localStorage.setItem('pos_checkout_redeemed_points', String(validRedeemedPoints));
         } else {
-            localStorage.removeItem('pos_checkout_customer_id');
+            localStorage.removeItem('pos_checkout_redeemed_points');
         }
         navigate('/checkout');
     }
 
     return (
-        <div className="grid gap-6 lg:grid-cols-3">
-            <div className="space-y-4 lg:col-span-2">
+        <div className="grid gap-6 lg:grid-cols-6">
+            <div className="flex flex-col rounded-xl border border-slate-200 bg-white shadow-xs">
+                {categoryNames.map((category) => (
+                    <button 
+                        key={category}
+                        type="button"
+                        onClick={() => setActiveCategory(category)}
+                        className={`flex items-center justify-between border-b border-slate-200 px-5 py-4 cursor-pointer text-xs font-medium transition ${
+                            activeCategory === category
+                                ? 'bg-indigo-50 text-indigo-600'
+                                : 'text-slate-700 hover:bg-slate-50'
+                        }`}
+                    >
+                            {category}
+                    </button>
+                ))}
+            </div>
+
+            <div className="space-y-4 lg:col-span-3">
                 {error && (
                     <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
                         {error}
@@ -213,7 +237,7 @@ export default function PosPage() {
                             type="text"
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
-                            placeholder="Cari nama produk atau SKU..."
+                            placeholder="Cari nama produk/SKU..."
                             className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                         />
                     </div>
@@ -234,22 +258,6 @@ export default function PosPage() {
                             {user.branch.name}
                         </span>
                     ) : null}
-                    <div className="flex flex-wrap gap-2">
-                        {categoryNames.map((category) => (
-                            <button
-                                key={category}
-                                type="button"
-                                onClick={() => setActiveCategory(category)}
-                                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                                    activeCategory === category
-                                        ? 'bg-indigo-600 text-white'
-                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                                }`}
-                            >
-                                {category}
-                            </button>
-                        ))}
-                    </div>
 
                     {customerModalOpen && (
                         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
@@ -267,6 +275,7 @@ export default function PosPage() {
                                 <div className="mt-5 space-y-4">
                                     <label className="block text-xs font-medium text-slate-600">
                                         Nama
+                                        <span aria-hidden="true" className="ml-1 text-red-600">*</span>
                                         <input
                                             type="text"
                                             required
@@ -280,8 +289,9 @@ export default function PosPage() {
                                     </label>
                                     <label className="block text-xs font-medium text-slate-600">
                                         Nomor Telepon
+                                        <span aria-hidden="true" className="ml-1 text-red-600">*</span>
                                         <input
-                                            type="tel"
+                                            type="number"
                                             required
                                             value={customerForm.phone}
                                             onChange={(event) => setCustomerForm({
@@ -292,7 +302,7 @@ export default function PosPage() {
                                         />
                                     </label>
                                     <label className="block text-xs font-medium text-slate-600">
-                                        Email (opsional)
+                                        Email
                                         <input
                                             type="email"
                                             value={customerForm.email}
@@ -304,7 +314,7 @@ export default function PosPage() {
                                         />
                                     </label>
                                     <label className="block text-xs font-medium text-slate-600">
-                                        Alamat (opsional)
+                                        Alamat
                                         <textarea
                                             rows={3}
                                             value={customerForm.address}
@@ -379,7 +389,7 @@ export default function PosPage() {
                 </div>
             </div>
 
-            <div className="flex flex-col rounded-xl border border-slate-200 bg-white shadow-xs">
+            <div className="flex flex-col rounded-xl border border-slate-200 bg-white shadow-xs lg:col-span-2">
                 <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
                     <div className="flex items-center gap-2">
                         <CashRegisterIcon className="h-4 w-4 text-indigo-600" />
@@ -390,7 +400,10 @@ export default function PosPage() {
                     {cart.length > 0 && (
                         <button
                             type="button"
-                            onClick={() => setCart([])}
+                            onClick={() => {
+                                setCart([]);
+                                setRedeemedPoints(0);
+                            }}
                             className="text-xs font-medium text-rose-600 hover:text-rose-700"
                         >
                             Kosongkan
@@ -448,18 +461,48 @@ export default function PosPage() {
                             </div>
                         )}
                         {selectedCustomer && (
-                            <div className="mt-2 flex items-center justify-between text-xs">
-                                <span className="text-slate-600">{selectedCustomer.name}</span>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setSelectedCustomerId('');
-                                        setCustomerSearch('');
-                                    }}
-                                    className="font-medium text-rose-600"
-                                >
-                                    Hapus
-                                </button>
+                            <div className="mt-2 space-y-2 border-t border-slate-100 pt-2 text-xs">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-slate-600">
+                                        {selectedCustomer.name} ({selectedCustomer.points || 0} poin)
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setSelectedCustomerId('');
+                                            setCustomerSearch('');
+                                            setRedeemedPoints(0);
+                                        }}
+                                        className="font-medium text-rose-600"
+                                    >
+                                        Hapus
+                                    </button>
+                                </div>
+                                {Number(selectedCustomer.points || 0) > 0 && cart.length > 0 && (
+                                    <div className="flex items-center justify-between gap-2">
+                                        <label className="text-slate-600">Tukar Poin (1 = Rp1)</label>
+                                        <div className="flex items-center gap-1">
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                max={maxRedeemablePoints}
+                                                value={validRedeemedPoints}
+                                                onChange={(event) => {
+                                                    const val = Math.max(0, Number(event.target.value) || 0);
+                                                    setRedeemedPoints(Math.min(val, maxRedeemablePoints));
+                                                }}
+                                                className="w-24 rounded-md border border-slate-300 px-2 py-1 text-right text-xs"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => setRedeemedPoints(maxRedeemablePoints)}
+                                                className="rounded-md bg-indigo-50 px-2 py-1 text-[11px] font-medium text-indigo-600 hover:bg-indigo-100"
+                                            >
+                                                Maks
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
@@ -513,6 +556,20 @@ export default function PosPage() {
                 </div>
 
                 <div className="border-t border-slate-200 p-5">
+                    <div className="mb-3 space-y-1 text-xs text-slate-600">
+                        {validRedeemedPoints > 0 && (
+                            <div className="flex items-center justify-between text-emerald-600">
+                                <span>Potongan Poin ({validRedeemedPoints} poin)</span>
+                                <span>− {formatRupiah(validRedeemedPoints)}</span>
+                            </div>
+                        )}
+                        {selectedCustomer && (
+                            <div className="flex items-center justify-between text-indigo-600">
+                                <span>Poin yang didapat</span>
+                                <span>+{pointsEarned} poin</span>
+                            </div>
+                        )}
+                    </div>
                     <div className="mb-4 flex items-center justify-between text-sm">
                         <span className="text-slate-600">Total (termasuk PPN 10%)</span>
                         <span className="text-lg font-semibold text-slate-900">

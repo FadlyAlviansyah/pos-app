@@ -10,7 +10,7 @@ const CONFIG = {
     ],
     fields: [
         ['name', 'Nama', 'text', null, null, true],
-        ['phone', 'No. Telepon', 'text'],
+        ['phone', 'No. Telepon', 'text', null, null, true],
         ['email', 'Email', 'email'],
         ['address', 'Alamat', 'textarea'],
         ['points', 'Poin', 'number'],

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Transaction;
 use App\Support\BranchStock;
@@ -39,6 +40,7 @@ class TransactionController extends Controller
             'payment_method' => ['required', 'in:cash,qris,transfer,debit'],
             'discount' => ['sometimes', 'numeric', 'min:0'],
             'tax' => ['sometimes', 'numeric', 'min:0'],
+            'redeemed_points' => ['sometimes', 'integer', 'min:0'],
             'paid_amount' => ['sometimes', 'numeric', 'min:0'],
             'status' => ['sometimes', 'in:completed,cancelled'],
             'notes' => ['nullable', 'string'],
@@ -92,12 +94,39 @@ class TransactionController extends Controller
 
             $discount = (float) ($validated['discount'] ?? 0);
             $tax = (float) ($validated['tax'] ?? 0);
+            $redeemedPoints = (int) ($validated['redeemed_points'] ?? 0);
+            $grossTotal = max(0, $subtotal - $discount + $tax);
             $total = max(0, $subtotal - $discount + $tax);
+            $paid = (float) ($validated['paid_amount'] ?? $total);
+
+            $customer = null;
+            if (! empty($validated['customer_id'])) {
+                $customer = Customer::query()
+                    ->lockForUpdate()
+                    ->findOrFail($validated['customer_id']);
+            } elseif ($redeemedPoints > 0) {
+                abort(422, 'Pilih pelanggan terlebih dahulu untuk menukarkan poin.');
+            }
+
+            if ($redeemedPoints > 0) {
+                if ((int) $customer->points < $redeemedPoints) {
+                    abort(422, "Poin {$customer->name} tidak mencukupi (tersedia {$customer->points} poin).");
+                }
+
+                if ($redeemedPoints > $grossTotal) {
+                    $redeemedPoints = (int) floor($grossTotal);
+                }
+            }
+
+            $pointsDiscount = (float) $redeemedPoints;
+            $total = max(0, $grossTotal - $pointsDiscount);
             $paid = (float) ($validated['paid_amount'] ?? $total);
 
             if ($paid < $total) {
                 abort(422, 'Jumlah pembayaran tidak boleh kurang dari total.');
             }
+
+            $pointsEarned = ($shouldDeduct && $customer) ? (int) floor($total / 1000) * 10 : 0;
 
             $transaction = Transaction::create([
                 'invoice_number' => $invoiceNumber,
@@ -106,7 +135,7 @@ class TransactionController extends Controller
                 'customer_id' => $validated['customer_id'] ?? null,
                 'payment_method' => $validated['payment_method'],
                 'subtotal' => $subtotal,
-                'discount' => $discount,
+                'discount' => $discount + $pointsDiscount,
                 'tax' => $tax,
                 'total' => $total,
                 'paid_amount' => $paid,
@@ -115,6 +144,11 @@ class TransactionController extends Controller
                 'stock_processed' => $shouldDeduct,
                 'notes' => $validated['notes'] ?? null,
             ]);
+
+            if ($shouldDeduct && $customer) {
+                $customer->points = max(0, (int) $customer->points - $redeemedPoints + $pointsEarned);
+                $customer->save();
+            }
 
             foreach ($items as $item) {
                 $transaction->items()->create($item);

@@ -15,7 +15,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('business_id')->constrained()->cascadeOnDelete();
             $table->string('name');
-            $table->string('phone');
+            $table->integer('phone')->unsigned();
             $table->string('email')->nullable();
             $table->text('address')->nullable();
             $table->integer('points')->default(0);
