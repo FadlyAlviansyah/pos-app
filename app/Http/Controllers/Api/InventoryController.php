@@ -3,8 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\BranchStockBalance;
 use App\Models\Product;
-use App\Models\Stock;
+use App\Models\StockMovement;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,24 +20,23 @@ class InventoryController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = Product::query()
+            ->where('business_id', $request->user()?->business_id)
             ->with('category:id,name')
             ->orderByRaw('stock <= min_stock DESC')
             ->orderBy('stock');
 
-        if ($search = $request->string('search')->trim()->toString()) {
-            $query->where(function ($subQuery) use ($search): void {
-                $subQuery->where('name', 'like', "%{$search}%")
-                    ->orWhere('sku', 'like', "%{$search}%");
-            });
-        }
+        // if ($search = $request->string('search')->trim()->toString()) {
+        //     $query->where(function ($subQuery) use ($search): void {
+        //         $subQuery->where('name', 'like', "%{$search}%")
+        //             ->orWhere('sku', 'like', "%{$search}%");
+        //     });
+        // }
 
         if ($request->boolean('low_stock')) {
             $query->whereColumn('stock', '<=', 'min_stock');
         }
 
-        $perPage = min(max($request->integer('per_page', 30), 1), 100);
-
-        return response()->json($query->paginate($perPage));
+        return response()->json(['data' => $query]);
     }
 
     /**
@@ -44,7 +44,7 @@ class InventoryController extends Controller
      */
     public function movements(Request $request): JsonResponse
     {
-        $query = Stock::query()
+        $query = StockMovement::query()
             ->with(['product:id,sku,name', 'user:id,name'])
             ->latest();
 
@@ -74,7 +74,7 @@ class InventoryController extends Controller
             ]);
         }
 
-        $movement = DB::transaction(function () use ($validated, $request): Stock {
+        $movement = DB::transaction(function () use ($validated, $request): StockMovement {
             $product = Product::query()->lockForUpdate()->findOrFail($validated['product_id']);
             $branchId = $request->user()?->branch_id;
 
@@ -84,7 +84,12 @@ class InventoryController extends Controller
                 ]);
             }
 
-            $stockBefore = $product->stock;
+            $balance = BranchStockBalance::query()
+                ->where('branch_id', $branchId)
+                ->where('product_id', $product->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $stockBefore = (int) $balance->quantity;
 
             if ($validated['type'] === 'in') {
                 $stockAfter = $stockBefore + $validated['quantity'];
@@ -102,10 +107,11 @@ class InventoryController extends Controller
                 $movedQty = abs($stockAfter - $stockBefore);
             }
 
-            $product->update(['stock' => $stockAfter]);
+            $balance->update(['quantity' => $stockAfter]);
 
-            return Stock::create([
+            return StockMovement::create([
                 'product_id' => $product->id,
+                'business_id' => $product->business_id,
                 'branch_id' => $branchId,
                 'user_id' => $request->user()?->id,
                 'quantity' => $movedQty,
@@ -116,7 +122,7 @@ class InventoryController extends Controller
 
         return response()->json([
             'message' => 'Stok berhasil diperbarui.',
-            'data' => $movement->load(['product:id,sku,name,stock,min_stock', 'user:id,name']),
+            'data' => $movement->load(['product:id,sku,name,min_stock', 'user:id,name']),
         ], 201);
     }
 }

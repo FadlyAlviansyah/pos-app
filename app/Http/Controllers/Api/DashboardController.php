@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
-use App\Models\BranchProduct;
+use App\Models\BranchStockBalance;
 use App\Models\Transaction;
 use App\Models\TransactionItem;
 use Illuminate\Http\JsonResponse;
@@ -116,7 +116,7 @@ class DashboardController extends Controller
         $scopeTransactions($recentTransactionsQuery);
         $recentTransactions = $recentTransactionsQuery->get();
 
-        $lowStockItems = BranchProduct::query()
+        $lowStockItems = BranchStockBalance::query()
             ->with(['product:id,sku,name,business_id', 'branch:id,code,name,business_id'])
             ->whereHas('product')
             ->whereHas('branch', function ($branchQuery) use ($branchId, $businessId): void {
@@ -126,18 +126,18 @@ class DashboardController extends Controller
                     $branchQuery->where('business_id', $businessId);
                 }
             })
-            ->whereColumn('stock', '<=', 'min_stock')
-            ->orderBy('stock')
+            ->whereColumn('quantity', '<=', 'min_stock')
+            ->orderBy('quantity')
             ->limit(5)
             ->get()
-            ->map(fn (BranchProduct $bp): array => [
+            ->map(fn (BranchStockBalance $bp): array => [
                 'id' => $bp->id,
                 'product_id' => $bp->product_id,
                 'branch_id' => $bp->branch_id,
                 'branch_name' => $bp->branch?->name,
                 'sku' => $bp->product?->sku,
                 'name' => $bp->product?->name,
-                'stock' => (int) $bp->stock,
+                'stock' => (int) $bp->quantity,
                 'min_stock' => (int) $bp->min_stock,
             ]);
 

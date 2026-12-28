@@ -17,20 +17,21 @@ class ProductController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        $branchId = $this->resolveFilterBranchId($request);
         $products = Product::query()
             ->where('business_id', $request->user()->business_id)
             ->with([
                 'category',
-                'branchProducts' => function ($query) use ($request): void {
+                'stockBalances' => function ($query) use ($request, $branchId): void {
 
                     $query->with('branch:id,code,name,business_id')
-                        ->whereHas('branch', function ($branchQuery) use ($request): void {
+                        ->whereHas('branch', function ($branchQuery) use ($request, $branchId): void {
                             if ($request->user()->role !== 'admin') {
                                 $branchQuery->where('business_id', $request->user()->business_id);
                             }
 
-                            if ($request->filled('branch_id')) {
-                                $branchQuery->whereKey($request->integer('branch_id'));
+                            if ($branchId !== null) {
+                                $branchQuery->whereKey($branchId);
                             }
                         });
                 },
@@ -38,7 +39,11 @@ class ProductController extends Controller
             ->orderBy('name')
             ->get();
 
-        return response()->json(['data' => $products]);
+        return response()->json([
+            'data' => $products
+                ->map(fn (Product $product): array => $this->formatProduct($product, $branchId))
+                ->all(),
+        ]);
     }
 
     public function store(Request $request): JsonResponse
@@ -97,8 +102,8 @@ class ProductController extends Controller
             BranchStock::ensureForProduct($product);
 
             if ($targetBranch && array_key_exists('stock', $validated)) {
-                $branchProduct = BranchStock::lockRecord($targetBranch, $product);
-                $delta = (int) $validated['stock'] - (int) $branchProduct->stock;
+                $balance = BranchStock::lockRecord($targetBranch, $product);
+                $delta = (int) $validated['stock'] - (int) $balance->quantity;
 
                 if ($delta !== 0) {
                     BranchStock::adjust(
@@ -111,7 +116,7 @@ class ProductController extends Controller
                         isset($validated['min_stock']) ? (int) $validated['min_stock'] : null,
                     );
                 } elseif (isset($validated['min_stock'])) {
-                    $branchProduct->update(['min_stock' => (int) $validated['min_stock']]);
+                    $balance->update(['min_stock' => (int) $validated['min_stock']]);
                 }
             }
 
@@ -198,8 +203,8 @@ class ProductController extends Controller
             BranchStock::ensureForProduct($product);
 
             if ($targetBranch && array_key_exists('stock', $validated)) {
-                $branchProduct = BranchStock::lockRecord($targetBranch, $product);
-                $delta = (int) $validated['stock'] - (int) $branchProduct->stock;
+                $balance = BranchStock::lockRecord($targetBranch, $product);
+                $delta = (int) $validated['stock'] - (int) $balance->quantity;
 
                 if ($delta !== 0) {
                     BranchStock::adjust(
@@ -212,7 +217,7 @@ class ProductController extends Controller
                         isset($validated['min_stock']) ? (int) $validated['min_stock'] : null,
                     );
                 } elseif (isset($validated['min_stock'])) {
-                    $branchProduct->update(['min_stock' => (int) $validated['min_stock']]);
+                    $balance->update(['min_stock' => (int) $validated['min_stock']]);
                 }
             }
         });
@@ -269,7 +274,7 @@ class ProductController extends Controller
     {
         $product->load([
             'category',
-            'branchProducts' => function ($query) use ($branchId, $businessId): void {
+            'stockBalances' => function ($query) use ($branchId, $businessId): void {
                 $query->with('branch:id,code,name,business_id')
                     ->whereHas('branch', function ($branchQuery) use ($branchId, $businessId): void {
                         if ($businessId !== null) {
@@ -291,7 +296,7 @@ class ProductController extends Controller
      */
     private function formatProduct(Product $product, ?int $branchId): array
     {
-        $branchStocks = $product->branchProducts
+        $branchStocks = $product->stockBalances
             ->sortBy(fn ($bp): string => (string) ($bp->branch?->name ?? ''))
             ->values()
             ->map(fn ($bp): array => [
@@ -299,14 +304,14 @@ class ProductController extends Controller
                 'branch_id' => $bp->branch_id,
                 'branch_code' => $bp->branch?->code,
                 'branch_name' => $bp->branch?->name,
-                'stock' => (int) $bp->stock,
+                'stock' => (int) $bp->quantity,
                 'min_stock' => (int) $bp->min_stock,
             ])
             ->all();
 
-        $totalStock = (int) $product->branchProducts->sum('stock');
+        $totalStock = (int) $product->stockBalances->sum('quantity');
         $activeBranchRecord = $branchId !== null
-            ? $product->branchProducts->firstWhere('branch_id', $branchId)
+            ? $product->stockBalances->firstWhere('branch_id', $branchId)
             : null;
 
         return [
@@ -317,7 +322,7 @@ class ProductController extends Controller
             'sku' => $product->sku,
             'name' => $product->name,
             'price' => $product->price,
-            'stock' => $branchId !== null ? (int) ($activeBranchRecord?->stock ?? 0) : $totalStock,
+            'stock' => $branchId !== null ? (int) ($activeBranchRecord?->quantity ?? 0) : $totalStock,
             'total_stock' => $totalStock,
             'min_stock' => $branchId !== null
                 ? (int) ($activeBranchRecord?->min_stock ?? $product->min_stock)

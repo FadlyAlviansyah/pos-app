@@ -60,9 +60,14 @@ class Business extends Model
         return $this->hasMany(Service::class);
     }
 
-    public function stocks(): HasMany
+    public function stockBalances(): HasMany
     {
-        return $this->hasMany(Stock::class);
+        return $this->hasMany(BranchStockBalance::class);
+    }
+
+    public function stockMovements(): HasMany
+    {
+        return $this->hasMany(StockMovement::class);
     }
 
     protected function softDeleteChildren(): array
@@ -75,7 +80,8 @@ class Business extends Model
             'customers',
             'serviceBookings',
             'services',
-            'stocks',
+            'stockBalances',
+            'stockMovements',
         ];
     }
 }

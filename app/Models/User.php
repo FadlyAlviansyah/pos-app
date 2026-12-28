@@ -61,9 +61,9 @@ class User extends Authenticatable
     /**
      * Get the stock movements performed by the user.
      */
-    public function stocks(): HasMany
+    public function stockMovements(): HasMany
     {
-        return $this->hasMany(Stock::class);
+        return $this->hasMany(StockMovement::class);
     }
 
     /**
@@ -100,6 +100,6 @@ class User extends Authenticatable
 
     protected function softDeleteChildren(): array
     {
-        return ['transactions', 'stocks', 'serviceBookings'];
+        return ['transactions', 'stockMovements', 'serviceBookings'];
     }
 }

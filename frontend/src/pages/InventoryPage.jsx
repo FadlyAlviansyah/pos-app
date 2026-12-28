@@ -509,7 +509,7 @@ export default function InventoryPage({ title, subtitle, icon: Icon }) {
                                     : 'border-transparent text-slate-500 hover:text-slate-700'
                             }`}
                         >
-                            Stok Per Cabang ({filteredBalances.length})
+                            Stok Per Cabang
                         </button>
                         <button
                             type="button"
@@ -520,7 +520,7 @@ export default function InventoryPage({ title, subtitle, icon: Icon }) {
                                     : 'border-transparent text-slate-500 hover:text-slate-700'
                             }`}
                         >
-                            Riwayat Pergerakan ({filteredMovements.length})
+                            Riwayat Pergerakan
                         </button>
                     </div>
                 </div>

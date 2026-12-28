@@ -13,14 +13,20 @@ return new class extends Migration
     {
         Schema::create('products', function (Blueprint $table): void {
             $table->id();
+            $table->foreignId('business_id')
+                ->nullable()
+                ->constrained()
+                ->cascadeOnDelete();
             $table->foreignId('category_id')->nullable()->constrained()->nullOnDelete();
-            $table->string('sku')->unique();
+            $table->string('sku');
             $table->string('name');
             $table->decimal('price', 12, 2);
             $table->integer('min_stock')->default(5);
             $table->boolean('is_active')->default(true);
             $table->timestamps();
             $table->softDeletes();
+
+            $table->unique(['business_id', 'sku']);
         });
     }
 

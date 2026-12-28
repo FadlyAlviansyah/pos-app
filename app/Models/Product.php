@@ -6,7 +6,6 @@ use App\Support\CascadesSoftDeletes;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -56,28 +55,17 @@ class Product extends Model
     /**
      * Get stock records across all branches.
      */
-    public function branchProducts(): HasMany
+    public function stockBalances(): HasMany
     {
-        return $this->hasMany(BranchProduct::class);
-    }
-
-    /**
-     * Get branches that stock this product.
-     */
-    public function branches(): BelongsToMany
-    {
-        return $this->belongsToMany(Branch::class, 'branch_products')
-            ->using(BranchProduct::class)
-            ->withPivot(['stock', 'min_stock'])
-            ->withTimestamps();
+        return $this->hasMany(BranchStockBalance::class);
     }
 
     /**
      * Get the stock movements for the product.
      */
-    public function stocks(): HasMany
+    public function stockMovements(): HasMany
     {
-        return $this->hasMany(Stock::class);
+        return $this->hasMany(StockMovement::class);
     }
 
     public function transactionItems(): HasMany
@@ -87,6 +75,6 @@ class Product extends Model
 
     protected function softDeleteChildren(): array
     {
-        return ['branchProducts', 'stocks', 'transactionItems'];
+        return ['stockBalances', 'stockMovements', 'transactionItems'];
     }
 }

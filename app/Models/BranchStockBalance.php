@@ -3,48 +3,41 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
+    'business_id',
     'branch_id',
     'product_id',
-    'stock',
+    'quantity',
     'min_stock',
 ])]
-class BranchProduct extends Pivot
+class BranchStockBalance extends Model
 {
     use SoftDeletes;
 
-    protected $table = 'branch_products';
+    protected $table = 'branch_stock_balances';
 
-    public $incrementing = true;
-
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
     protected function casts(): array
     {
         return [
-            'stock' => 'integer',
+            'quantity' => 'integer',
             'min_stock' => 'integer',
         ];
     }
 
-    /**
-     * Get the branch that holds this stock record.
-     */
+    public function business(): BelongsTo
+    {
+        return $this->belongsTo(Business::class);
+    }
+
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
     }
 
-    /**
-     * Get the product tracked by this stock record.
-     */
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);

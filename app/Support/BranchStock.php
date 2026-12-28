@@ -3,9 +3,9 @@
 namespace App\Support;
 
 use App\Models\Branch;
-use App\Models\BranchProduct;
+use App\Models\BranchStockBalance;
 use App\Models\Product;
-use App\Models\Stock;
+use App\Models\StockMovement;
 use App\Models\User;
 use Illuminate\Validation\ValidationException;
 
@@ -58,7 +58,7 @@ class BranchStock
     }
 
     /**
-     * Ensure every product in the branch's business has a branch_products row.
+     * Ensure every product in the branch's business has a balance row.
      */
     public static function ensureForBranch(Branch $branch): void
     {
@@ -72,13 +72,16 @@ class BranchStock
 
         foreach ($products as $product) {
             SoftDeleteAware::restoreOrCreate(
-                BranchProduct::class,
+                BranchStockBalance::class,
                 [
                     'branch_id' => $branch->id,
                     'product_id' => $product->id,
                 ],
                 [
-                    'stock' => 0,
+                    'product_id' => $product->id,
+                    'business_id' => $branch->business_id,
+                    'branch_id' => $branch->id,
+                    'quantity' => 0,
                     'min_stock' => $product->min_stock,
                 ],
                 false,
@@ -87,7 +90,7 @@ class BranchStock
     }
 
     /**
-     * Ensure every branch in the product's business has a branch_products row.
+     * Ensure every branch in the product's business has a balance row.
      */
     public static function ensureForProduct(Product $product): void
     {
@@ -101,13 +104,16 @@ class BranchStock
 
         foreach ($branchIds as $branchId) {
             SoftDeleteAware::restoreOrCreate(
-                BranchProduct::class,
+                BranchStockBalance::class,
                 [
                     'branch_id' => $branchId,
                     'product_id' => $product->id,
                 ],
                 [
-                    'stock' => 0,
+                    'product_id' => $product->id,
+                    'business_id' => $product->business_id,
+                    'branch_id' => $branchId,
+                    'quantity' => 0,
                     'min_stock' => $product->min_stock,
                 ],
                 false,
@@ -116,24 +122,27 @@ class BranchStock
     }
 
     /**
-     * Lock and return the branch_products record for a branch and product pair.
+     * Lock and return the stock balance record for a branch and product pair.
      */
-    public static function lockRecord(Branch $branch, Product $product): BranchProduct
+    public static function lockRecord(Branch $branch, Product $product): BranchStockBalance
     {
         $record = SoftDeleteAware::restoreOrCreate(
-            BranchProduct::class,
+            BranchStockBalance::class,
             [
                 'branch_id' => $branch->id,
                 'product_id' => $product->id,
             ],
             [
-                'stock' => 0,
+                'product_id' => $product->id,
+                'business_id' => $branch->business_id,
+                'branch_id' => $branch->id,
+                'quantity' => 0,
                 'min_stock' => $product->min_stock,
             ],
             false,
         );
 
-        return BranchProduct::query()
+        return BranchStockBalance::query()
             ->whereKey($record->id)
             ->lockForUpdate()
             ->firstOrFail();
@@ -150,9 +159,9 @@ class BranchStock
         string $type = 'manual',
         ?string $notes = null,
         ?int $minStock = null,
-    ): Stock {
-        $branchProduct = self::lockRecord($branch, $product);
-        $stockBefore = (int) $branchProduct->stock;
+    ): StockMovement {
+        $balance = self::lockRecord($branch, $product);
+        $stockBefore = (int) $balance->quantity;
         $stockAfter = $stockBefore + $delta;
 
         if ($stockAfter < 0) {
@@ -162,13 +171,13 @@ class BranchStock
             );
         }
 
-        $updates = ['stock' => $stockAfter];
+        $updates = ['quantity' => $stockAfter];
         if ($minStock !== null) {
             $updates['min_stock'] = $minStock;
         }
-        $branchProduct->update($updates);
+        $balance->update($updates);
 
-        return Stock::create([
+        return StockMovement::create([
             'product_id' => $product->id,
             'business_id' => $branch->business_id,
             'branch_id' => $branch->id,

@@ -69,10 +69,10 @@ class TransactionController extends Controller
                 $quantity = (int) $input['quantity'];
 
                 if ($shouldDeduct) {
-                    $branchProduct = BranchStock::lockRecord($branch, $product);
+                    $balance = BranchStock::lockRecord($branch, $product);
 
-                    if ((int) $branchProduct->stock < $quantity) {
-                        abort(422, "Stok {$product->name} di cabang {$branch->name} tidak mencukupi (tersisa {$branchProduct->stock}).");
+                    if ((int) $balance->quantity < $quantity) {
+                        abort(422, "Stok {$product->name} di cabang {$branch->name} tidak mencukupi (tersisa {$balance->quantity}).");
                     }
 
                     $productsToDeduct[] = ['product' => $product, 'quantity' => $quantity];

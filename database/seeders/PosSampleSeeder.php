@@ -3,14 +3,14 @@
 namespace Database\Seeders;
 
 use App\Models\Branch;
-use App\Models\BranchProduct;
+use App\Models\BranchStockBalance;
 use App\Models\Business;
 use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Service;
 use App\Models\ServiceBooking;
-use App\Models\Stock;
+use App\Models\StockMovement;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -146,22 +146,25 @@ class PosSampleSeeder extends Seeder
             ];
 
             foreach ($branchAllocations as [$targetBranch, $qty]) {
-                BranchProduct::updateOrCreate(
+                BranchStockBalance::updateOrCreate(
                     [
                         'branch_id' => $targetBranch->id,
                         'product_id' => $product->id,
                     ],
                     [
-                        'stock' => $qty,
+                        'product_id' => $product->id,
+                        'business_id' => $business->id,
+                        'branch_id' => $targetBranch->id,
+                        'quantity' => $qty,
                         'min_stock' => $item['min_stock'],
                     ],
                 );
 
-                if (! Stock::where('product_id', $product->id)
+                if (! StockMovement::where('product_id', $product->id)
                     ->where('business_id', $business->id)
                     ->where('branch_id', $targetBranch->id)
                     ->exists()) {
-                    Stock::create([
+                    StockMovement::create([
                         'product_id' => $product->id,
                         'business_id' => $business->id,
                         'branch_id' => $targetBranch->id,

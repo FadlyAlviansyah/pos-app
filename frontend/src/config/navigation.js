@@ -87,14 +87,14 @@ export const NAV_GROUPS = [
                 icon: UsersIcon,
                 roles: ['owner', 'manager'],
             },
-            {
-                id: 'vouchers',
-                path: '/vouchers',
-                label: 'Voucher',
-                subtitle: 'Kelola voucher yang akan dijual kepada pelanggan.',
-                icon: TagIcon,
-                roles: ['owner', 'manager'],
-            },
+            // {
+            //     id: 'vouchers',
+            //     path: '/vouchers',
+            //     label: 'Voucher',
+            //     subtitle: 'Kelola voucher yang akan dijual kepada pelanggan.',
+            //     icon: TagIcon,
+            //     roles: ['owner', 'manager'],
+            // },
         ],
     },
     {
