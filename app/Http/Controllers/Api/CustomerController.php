@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Branch;
 use App\Models\Customer;
 use App\Support\SoftDeleteAware;
+use App\Support\TenantScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -13,8 +15,7 @@ class CustomerController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $customers = Customer::query()
-            ->where('business_id', $request->user()->business_id)
+        $customers = TenantScope::apply(Customer::query(), $request->user())
             ->withCount('transactions')
             ->orderBy('name')
             ->get();
@@ -25,6 +26,22 @@ class CustomerController extends Controller
     public function store(Request $request): JsonResponse
     {
         $user = $request->user();
+        $businessId = $user->business_id;
+
+        if ($user->role === 'admin') {
+            if ($request->filled('business_id')) {
+                $businessId = (int) $request->integer('business_id');
+            } elseif ($request->filled('branch_id')) {
+                $businessId = Branch::query()
+                    ->whereKey($request->integer('branch_id'))
+                    ->value('business_id');
+            }
+
+            if (! $businessId) {
+                abort(422, 'Bisnis atau cabang wajib dipilih.');
+            }
+        }
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'phone' => [
@@ -33,18 +50,18 @@ class CustomerController extends Controller
                 'max:255',
                 Rule::unique('customers', 'phone')
                     ->where(fn ($query) => $query
-                        ->where('business_id', $user->business_id)
+                        ->where('business_id', $businessId)
                         ->whereNull('deleted_at')),
             ],
             'email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string'],
             'points' => ['sometimes', 'integer', 'min:0'],
+            'business_id' => ['sometimes', 'nullable', 'exists:businesses,id'],
+            'branch_id' => ['sometimes', 'nullable', 'exists:branches,id'],
         ]);
 
-        if ($user->business_id) {
-            $validated['business_id'] = $user->business_id;
-            $validated['branch_id'] = $user->branch_id;
-        }
+        $validated['business_id'] = $businessId;
+        unset($validated['branch_id']);
 
         $customer = $validated['phone'] ?? null
             ? SoftDeleteAware::restoreOrCreate(Customer::class, [

@@ -159,7 +159,7 @@ class MidtransController extends Controller
             $transaction = Transaction::create([
                 'invoice_number' => $invoiceNumber,
                 'user_id' => $request->user()->id,
-                'customer_id'=> $validated['customer_id'] ?? null,
+                'customer_id' => $validated['customer_id'] ?? null,
                 'branch_id' => $branch->id,
                 'payment_method' => 'midtrans',
                 'subtotal' => $subtotal,
@@ -191,6 +191,11 @@ class MidtransController extends Controller
             }
 
             $payer = $request->user();
+            $customerName = $customer?->name ?: $payer->name;
+            $nameParts = preg_split('/\s+/', trim((string) $customerName), 2) ?: [];
+            $firstName = Str::limit($nameParts[0] ?: 'Pelanggan', 20, '');
+            $lastName = Str::limit($nameParts[1] ?? '', 20, '');
+
             $params = [
                 'transaction_details' => [
                     'order_id' => $orderId,
@@ -198,8 +203,10 @@ class MidtransController extends Controller
                 ],
                 'item_details' => $itemDetails,
                 'customer_details' => [
-                    'name' => $payer->name,
-                    'phone' => $payer->phone,
+                    'first_name' => $firstName,
+                    'last_name' => $lastName,
+                    'email' => $customer?->email ?: $payer->email ?: 'customer@pos.test',
+                    'phone' => $customer?->phone ?: '080000000000',
                 ],
                 'callbacks' => [
                     'finish' => Str::before((string) env('FRONTEND_URL', 'http://localhost:5173'), ',').'/checkout/result',

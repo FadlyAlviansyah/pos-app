@@ -112,7 +112,7 @@ class TransactionController extends Controller
                 if ((int) $customer->points < $redeemedPoints) {
                     abort(422, "Poin {$customer->name} tidak mencukupi (tersedia {$customer->points} poin).");
                 }
-            
+
                 if ($redeemedPoints > $grossTotal) {
                     $redeemedPoints = (int) floor($grossTotal);
                 }
@@ -178,7 +178,15 @@ class TransactionController extends Controller
     {
         $transaction = $this->findTransaction($request, $transaction);
 
-        return response()->json(['data' => $transaction->load(['user', 'customer', 'branch', 'items'])]);
+        return response()->json([
+            'data' => $transaction->load([
+                'user',
+                'customer',
+                'branch.business',
+                'items',
+                'paymentDetails',
+            ]),
+        ]);
     }
 
     public function update(Request $request, string $transaction): JsonResponse

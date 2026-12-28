@@ -15,8 +15,7 @@ class CategoryController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $categories = Category::query()
-            ->where('business_id', $request->user()->business_id)
+        $categories = TenantScope::apply(Category::query(), $request->user())
             ->withCount(['products', 'services'])
             ->orderBy('name')
             ->get()

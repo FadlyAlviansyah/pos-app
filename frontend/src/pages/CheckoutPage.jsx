@@ -80,9 +80,12 @@ export default function CheckoutPage() {
     async function refreshTransactionStatus(transactionId) {
         try {
             const response = await api.get(`/payments/midtrans/status/${transactionId}`);
-            setResult(response.data.data);
+            const paymentResult = response.data.data;
+            setResult(paymentResult);
+            return paymentResult;
         } catch (requestError) {
             setError(requestError.response?.data?.message || 'Gagal mengecek status pembayaran.');
+            return null;
         }
     }
 
@@ -117,8 +120,13 @@ export default function CheckoutPage() {
 
             window.snap.pay(payment.snap_token, {
                 onSuccess: async () => {
-                    await refreshTransactionStatus(payment.transaction.id);
-                    navigate('/checkout/result');
+                    const paymentResult = await refreshTransactionStatus(payment.transaction.id);
+                    if (paymentResult && ['paid', 'completed'].includes(paymentResult.status)) {
+                        navigate('/checkout/result', { replace: true });
+                        return;
+                    }
+
+                    navigate('/checkout/result', { replace: true });
                 },
                 onPending: async () => {
                     await refreshTransactionStatus(payment.transaction.id);
@@ -198,6 +206,18 @@ export default function CheckoutPage() {
                             className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
                         >
                             Cek Status
+                        </button>
+                    )}
+                    {isCompleted && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const id = localStorage.getItem('pos_midtrans_transaction_id');
+                                if (id) navigate(`/transactions/${id}/receipt`);
+                            }}
+                            className="rounded-lg border border-indigo-600 px-4 py-2 text-sm font-medium text-indigo-700"
+                        >
+                            Cetak Struk
                         </button>
                     )}
                     <button

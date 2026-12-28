@@ -164,6 +164,7 @@ export default function PosPage() {
                 email: customerForm.email || null,
                 address: customerForm.address || null,
                 points: 0,
+                branch_id: selectedBranchId ? Number(selectedBranchId) : null,
             });
             const customer = response.data.data;
             setCustomers((current) => [...current, customer]);

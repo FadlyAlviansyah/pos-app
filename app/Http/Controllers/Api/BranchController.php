@@ -17,13 +17,12 @@ class BranchController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $branches = Branch::query()
-            ->where('business_id', $request->user()->business_id)
+        $branches = TenantScope::apply(Branch::query(), $request->user())
             ->with(['business', 'users'])
             ->withCount('users')
             ->orderBy('name')
             ->get();
-            
+
         return response()->json(['data' => $branches]);
     }
 

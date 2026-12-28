@@ -18,8 +18,19 @@ class ProductController extends Controller
     public function index(Request $request): JsonResponse
     {
         $branchId = $this->resolveFilterBranchId($request);
-        $products = Product::query()
-            ->where('business_id', $request->user()->business_id)
+        $businessId = $request->user()->business_id;
+
+        if ($branchId !== null) {
+            $businessId = Branch::query()->whereKey($branchId)->value('business_id');
+        }
+
+        $query = Product::query();
+
+        if ($businessId !== null) {
+            $query->where('business_id', $businessId);
+        }
+
+        $products = $query
             ->with([
                 'category',
                 'stockBalances' => function ($query) use ($request, $branchId): void {

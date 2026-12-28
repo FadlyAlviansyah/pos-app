@@ -25,5 +25,8 @@ class UserSeeder extends Seeder
         if ($user->trashed()) {
             $user->restore();
         }
+
+        $user->tokens()->where('name', 'pos-frontend')->delete();
+        $user->createToken('pos-frontend');
     }
 }

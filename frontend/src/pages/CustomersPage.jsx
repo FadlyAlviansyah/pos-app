@@ -9,6 +9,7 @@ const CONFIG = {
         ['points', 'Poin'], ['transactions_count', 'Jumlah Transaksi'],
     ],
     fields: [
+        ['business_id', 'Bisnis', 'select', '/branches/businesses', null, true, true, false, ['owner', 'manager', 'staff']],
         ['name', 'Nama', 'text', null, null, true],
         ['phone', 'No. Telepon', 'text', null, null, true],
         ['email', 'Email', 'email'],

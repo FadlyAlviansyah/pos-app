@@ -1,13 +1,22 @@
 import ModulePage from './ModulePage';
+import { useNavigate } from 'react-router-dom';
 
 function TransactionExpandedRow({ data }) {
     const transactions = data || [];
-
-    console.log(transactions);
+    const navigate = useNavigate();
 
     return (
         <div className="p-4 bg-gray-50">
-            <h3 className="text-md font-semibold mb-2 px-4">Detail Transaksi</h3>
+            <div className="mb-2 flex items-center justify-between px-4">
+                <h3 className="text-md font-semibold">Detail Transaksi</h3>
+                <button
+                    type="button"
+                    onClick={() => navigate(`/transactions/${transactions.id}/receipt`)}
+                    className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
+                >
+                    Cetak Struk
+                </button>
+            </div>
             <div className="px-4 py-2 grid grid-cols-6">
                 <div className="mb-2 lg:col-span-3">
                     <p className="text-sm"><span className="font-semibold">Kasir: </span>{transactions.user.name}</p>

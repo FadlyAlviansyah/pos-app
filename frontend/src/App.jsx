@@ -17,6 +17,7 @@ import ReportsPage from './pages/ReportsPage';
 import ServicesPage from './pages/ServicesPage';
 import SettingsPage from './pages/SettingsPage';
 import TransactionsPage from './pages/TransactionsPage';
+import ReceiptPage from './pages/ReceiptPage';
 import UsersPage from './pages/UsersPage';
 import VouchersPage from './pages/VouchersPage';
 
@@ -89,6 +90,7 @@ function AppRoutes() {
                 <Route path="/pos" element={<PosPage />} />
                 <Route path="/checkout" element={<CheckoutPage />} />
                 <Route path="/checkout/result" element={<CheckoutPage />} />
+                <Route path="/transactions/:transactionId/receipt" element={<ReceiptPage />} />
 
                 {MODULE_ITEMS.map((item) => {
                     const isAdminOnly = !item.roles.includes('staff');

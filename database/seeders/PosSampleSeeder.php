@@ -12,6 +12,7 @@ use App\Models\Service;
 use App\Models\ServiceBooking;
 use App\Models\StockMovement;
 use App\Models\Transaction;
+use App\Models\TransactionPaymentDetail;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
@@ -331,6 +332,70 @@ class PosSampleSeeder extends Seeder
             );
         }
 
+        $productCategory = $this->updateOrCreateAndRestore(
+            Category::class,
+            [
+                'business_id' => $business->id,
+                'slug' => 'produk-kecantikan',
+            ],
+            ['name' => 'Produk Kecantikan'],
+        );
+
+        $retailProducts = [
+            ['sku' => 'SLN-001', 'name' => 'Shampoo Repair 250ml', 'price' => 85000, 'stock' => 24, 'min_stock' => 6],
+            ['sku' => 'SLN-002', 'name' => 'Hair Serum 100ml', 'price' => 120000, 'stock' => 18, 'min_stock' => 5],
+            ['sku' => 'SLN-003', 'name' => 'Face Wash Glow', 'price' => 65000, 'stock' => 20, 'min_stock' => 5],
+            ['sku' => 'SLN-004', 'name' => 'Hand & Nail Cream', 'price' => 55000, 'stock' => 16, 'min_stock' => 4],
+        ];
+
+        foreach ($retailProducts as $item) {
+            $product = $this->updateOrCreateAndRestore(
+                Product::class,
+                [
+                    'business_id' => $business->id,
+                    'sku' => $item['sku'],
+                ],
+                [
+                    'category_id' => $productCategory->id,
+                    'name' => $item['name'],
+                    'price' => $item['price'],
+                    'min_stock' => $item['min_stock'],
+                    'is_active' => true,
+                ],
+            );
+
+            BranchStockBalance::updateOrCreate(
+                [
+                    'branch_id' => $branch->id,
+                    'product_id' => $product->id,
+                ],
+                [
+                    'product_id' => $product->id,
+                    'business_id' => $business->id,
+                    'branch_id' => $branch->id,
+                    'quantity' => $item['stock'],
+                    'min_stock' => $item['min_stock'],
+                ],
+            );
+
+            if (! StockMovement::where('product_id', $product->id)
+                ->where('business_id', $business->id)
+                ->where('branch_id', $branch->id)
+                ->exists()) {
+                StockMovement::create([
+                    'product_id' => $product->id,
+                    'business_id' => $business->id,
+                    'branch_id' => $branch->id,
+                    'user_id' => $owner->id,
+                    'type' => 'in',
+                    'quantity' => $item['stock'],
+                    'stock_before' => 0,
+                    'stock_after' => $item['stock'],
+                    'notes' => 'Stok produk retail awal seeder',
+                ]);
+            }
+        }
+
         $customer = $this->updateOrCreateAndRestore(
             Customer::class,
             ['phone' => '088290754539'],
@@ -424,6 +489,57 @@ class PosSampleSeeder extends Seeder
                 'subtotal' => (float) $product->price * $quantity,
             ]);
         }
+
+        $this->seedPaymentDetail(
+            $transaction,
+            $invoiceNumber,
+            $paymentMethod,
+            $status,
+        );
+    }
+
+    private function seedPaymentDetail(
+        Transaction $transaction,
+        string $invoiceNumber,
+        string $paymentMethod,
+        string $status,
+    ): void {
+        $isCompleted = $status === 'completed';
+        $gateway = $paymentMethod === 'qris' ? 'midtrans' : $paymentMethod;
+        $gatewayReference = $gateway === 'midtrans'
+            ? 'MIDTRANS-'.$invoiceNumber
+            : strtoupper($gateway).'-'.$invoiceNumber;
+
+        $this->updateOrCreateAndRestore(
+            TransactionPaymentDetail::class,
+            [
+                'gateway' => $gateway,
+                'gateway_reference' => $gatewayReference,
+            ],
+            [
+                'transaction_id' => $transaction->id,
+                'checkout_token' => $gateway === 'midtrans'
+                    ? 'checkout-'.$invoiceNumber
+                    : null,
+                'gateway_transaction_id' => $gateway === 'midtrans'
+                    ? 'GW-'.$invoiceNumber
+                    : $gatewayReference,
+                'gateway_status' => $isCompleted
+                    ? ($gateway === 'midtrans' ? 'settlement' : 'paid')
+                    : 'pending',
+                'payment_type' => $paymentMethod,
+                'fraud_status' => $gateway === 'midtrans'
+                    ? ($isCompleted ? 'accept' : 'pending')
+                    : null,
+                'settled_at' => $isCompleted ? now() : null,
+                'expires_at' => $gateway === 'midtrans' ? now()->addHour() : null,
+                'raw_payload' => [
+                    'invoice_number' => $invoiceNumber,
+                    'gateway' => $gateway,
+                    'seeded' => true,
+                ],
+            ],
+        );
     }
 
     /**
