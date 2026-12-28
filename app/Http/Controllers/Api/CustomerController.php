@@ -15,6 +15,7 @@ class CustomerController extends Controller
     {
         $customers = Customer::query()
             ->where('business_id', $request->user()->business_id)
+            ->withCount('transactions')
             ->orderBy('name')
             ->get();
 
