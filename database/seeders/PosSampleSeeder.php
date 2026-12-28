@@ -37,6 +37,7 @@ class PosSampleSeeder extends Seeder
             [
                 'name' => 'Kopi Kenangan',
                 'status' => 'active',
+                'tax_rate' => 10,
             ],
         );
 
@@ -232,6 +233,7 @@ class PosSampleSeeder extends Seeder
                 'phone' => '081234567891',
                 'address' => 'Jl. Melati No. 10, Bogor',
                 'status' => 'active',
+                'tax_rate' => 10,
             ],
         );
 
@@ -249,13 +251,25 @@ class PosSampleSeeder extends Seeder
 
         $owner = $this->updateOrCreateAndRestore(
             User::class,
-            ['email' => 'owner@saloncantik.test'],
+            ['email' => 'salon@gmail.com'],
             [
                 'name' => 'Owner Salon Cantik',
                 'business_id' => $business->id,
                 'branch_id' => null,
                 'role' => 'owner',
                 'password' => Hash::make('salon123'),
+            ],
+        );
+
+        $manager = $this->updateOrCreateAndRestore(
+            User::class,
+            ['email' => 'salon-sal01@gmail.com'],
+            [
+                'name' => 'Manager SAL-01',
+                'business_id' => $business->id,
+                'branch_id' => $branch->id,
+                'role' => 'manager',
+                'password' => Hash::make('salon-sal01'),
             ],
         );
 

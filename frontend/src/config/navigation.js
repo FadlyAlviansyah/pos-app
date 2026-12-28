@@ -138,7 +138,7 @@ export const NAV_GROUPS = [
                 label: 'Pengaturan',
                 subtitle: 'Profil toko, pajak/PPN, dan format struk pembayaran.',
                 icon: SettingsIcon,
-                roles: ['owner', 'manager'],
+                roles: ['owner', 'manager', 'staff'],
             },
         ],
     },

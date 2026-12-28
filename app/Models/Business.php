@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['name', 'slug', 'email', 'phone', 'address', 'logo', 'status'])]
+#[Fillable(['name', 'slug', 'email', 'phone', 'address', 'logo', 'status', 'tax_rate'])]
 class Business extends Model
 {
     use CascadesSoftDeletes, SoftDeletes;

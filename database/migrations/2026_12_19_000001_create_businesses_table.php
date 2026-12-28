@@ -20,6 +20,7 @@ return new class extends Migration
             $table->text('address')->nullable();
             $table->string('logo')->nullable();
             $table->enum('status', ['active', 'inactive', 'suspended'])->default('active');
+            $table->decimal('tax_rate', 5, 2)->default(0);
             $table->timestamps();
             $table->softDeletes();
         });
