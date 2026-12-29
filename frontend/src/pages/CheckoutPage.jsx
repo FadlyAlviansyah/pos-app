@@ -36,6 +36,7 @@ export default function CheckoutPage() {
     const [result, setResult] = useState(null);
     const [customer, setCustomer] = useState(null);
     const [pointsRedeemed, setPointsRedeemed] = useState(0);
+    const [taxRate, setTaxRate] = useState(0);
 
     useEffect(() => {
         const savedRedeemedPoints = Number(localStorage.getItem('pos_checkout_redeemed_points') || 0);
@@ -55,6 +56,9 @@ export default function CheckoutPage() {
 
         try {
             setCart(JSON.parse(localStorage.getItem('pos_checkout_cart') || '[]'));
+            api.get('/settings')
+                .then((response) => setTaxRate(Number(response.data.data?.business?.tax_rate ?? 0)))
+                .catch(() => setTaxRate(0));
             const customerId = localStorage.getItem('pos_checkout_customer_id');
             if (customerId) {
                 api.get(`/customers/${customerId}`)
@@ -74,7 +78,7 @@ export default function CheckoutPage() {
         ? Math.min(Number(pointsRedeemed || 0), Number(customer.points || 0), Math.round(subtotal))
         : 0;
     const taxableSubtotal = Math.max(0, subtotal - availableDiscount);
-    const tax = taxableSubtotal * 0.10;
+    const tax = taxableSubtotal * (taxRate / 100);
     const total = taxableSubtotal + tax;
 
     async function refreshTransactionStatus(transactionId) {
@@ -310,7 +314,7 @@ export default function CheckoutPage() {
                             <span>-{formatRupiah(availableDiscount)}</span>
                         </div>
                     )}
-                    <div className="flex justify-between"><span className="text-slate-600">Pajak (10%)</span><span>{formatRupiah(tax)}</span></div>
+                    <div className="flex justify-between"><span className="text-slate-600">Pajak ({taxRate}%)</span><span>{formatRupiah(tax)}</span></div>
                     <div className="flex justify-between border-t border-slate-200 pt-3 text-base font-semibold">
                         <span>Total</span><span>{formatRupiah(total)}</span>
                     </div>

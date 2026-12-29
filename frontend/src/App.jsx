@@ -1,7 +1,10 @@
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Toaster } from 'sonner';
 import { ALL_NAV_ITEMS } from './config/navigation';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ConfirmProvider } from './context/ConfirmContext';
+import { PageLoader, TopProgressBar } from './components/Loading';
 import AppLayout from './layouts/AppLayout';
 import BusinessesPage from './pages/BusinessesPage';
 import BranchesPage from './pages/BranchesPage';
@@ -25,6 +28,8 @@ import VouchersPage from './pages/VouchersPage';
 const queryClient = new QueryClient({
     defaultOptions: {
         queries: {
+            staleTime: 60_000,
+            gcTime: 10 * 60_000,
             refetchOnWindowFocus: false,
             retry: 1,
         },
@@ -66,11 +71,7 @@ function AppRoutes() {
     const { user, loading } = useAuth();
 
     if (loading) {
-        return (
-            <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">
-                Memuat sesi...
-            </div>
-        );
+        return <PageLoader label="Memuat sesi..." fullScreen />;
     }
 
     if (!user) {
@@ -134,9 +135,13 @@ function AppRoutes() {
 export default function App() {
     return (
         <QueryClientProvider client={queryClient}>
-            <AuthProvider>
-                <AppRoutes />
-            </AuthProvider>
+            <ConfirmProvider>
+                <AuthProvider>
+                    <TopProgressBar />
+                    <Toaster position="top-right" richColors closeButton duration={3500} />
+                    <AppRoutes />
+                </AuthProvider>
+            </ConfirmProvider>
         </QueryClientProvider>
     );
 }

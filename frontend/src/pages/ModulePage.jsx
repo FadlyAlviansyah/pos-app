@@ -6,8 +6,11 @@ import {
     useQueryClient,
 } from '@tanstack/react-query';
 import DataTable from 'react-data-table-component';
+import { toast } from 'sonner';
 import { PlusIcon, SearchIcon } from '../components/Icons';
+import { Spinner, TableLoader } from '../components/Loading';
 import { useAuth } from '../context/AuthContext';
+import { useConfirm } from '../context/ConfirmContext';
 import api from '../lib/api';
 
 const DATA_TABLE_STYLES = {
@@ -97,6 +100,7 @@ async function fetchApiData(endpoint) {
 
 export default function ModulePage({ config, title, subtitle, icon: Icon }) {
     const { user } = useAuth();
+    const confirm = useConfirm();
     const queryClient = useQueryClient();
     const [search, setSearch] = useState('');
     const [filterValue, setFilterValue] = useState('');
@@ -158,11 +162,12 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
                 await api.post(config.endpoint, payload);
             }
         },
-        onSuccess: async () => {
+        onSuccess: async (_data, variables) => {
             await Promise.all([
-                queryClient.invalidateQueries({ queryKey: ['module', config.endpoint] }),
-                queryClient.invalidateQueries({ queryKey: ['api-options', config.endpoint] }),
+                queryClient.invalidateQueries({ queryKey: ['module', config.endpoint], refetchType: 'all' }),
+                queryClient.invalidateQueries({ queryKey: ['api-options', config.endpoint], refetchType: 'all' }),
             ]);
+            toast.success(variables.editingRow ? 'Data berhasil diperbarui.' : 'Data berhasil ditambahkan.');
             setModalOpen(false);
         },
     });
@@ -171,9 +176,10 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
         mutationFn: (row) => api.delete(`${config.endpoint}/${row.id}`),
         onSuccess: async () => {
             await Promise.all([
-                queryClient.invalidateQueries({ queryKey: ['module', config.endpoint] }),
-                queryClient.invalidateQueries({ queryKey: ['api-options', config.endpoint] }),
+                queryClient.invalidateQueries({ queryKey: ['module', config.endpoint], refetchType: 'all' }),
+                queryClient.invalidateQueries({ queryKey: ['api-options', config.endpoint], refetchType: 'all' }),
             ]);
+            toast.success('Data berhasil dihapus.');
         },
     });
 
@@ -187,6 +193,7 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
                 queryClient.invalidateQueries({ queryKey: ['inventory-balances'] }),
                 queryClient.invalidateQueries({ queryKey: ['inventory-movements'] }),
             ]);
+            toast.success(`${config.rowAction.label} berhasil disimpan.`);
             setRowActionRow(null);
         },
     });
@@ -292,9 +299,11 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
             await rowActionMutation.mutateAsync(payload);
         } catch (requestError) {
             const validation = requestError.response?.data?.errors;
-            setError(validation
+            const message = validation
                 ? Object.values(validation).flat().join(' ')
-                : requestError.response?.data?.message || 'Gagal menyimpan data.');
+                : requestError.response?.data?.message || 'Gagal menyimpan data.';
+            setError(message);
+            toast.error(message);
         }
     }
 
@@ -336,18 +345,29 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
             await saveMutation.mutateAsync({ editingRow: editing, payload: preparedPayload });
         } catch (requestError) {
             const validation = requestError.response?.data?.errors;
-            setError(validation
+            const message = validation
                 ? Object.values(validation).flat().join(' ')
-                : requestError.response?.data?.message || 'Gagal menyimpan data.');
+                : requestError.response?.data?.message || 'Gagal menyimpan data.';
+            setError(message);
+            toast.error(message);
         }
     }
 
     async function deleteRow(row) {
-        if (!window.confirm(`Hapus data ${row.name || row.invoice_number || `#${row.id}`}?`)) return;
+        const ok = await confirm({
+            title: 'Hapus data?',
+            message: `Data "${row.name || row.invoice_number || `#${row.id}`}" akan dihapus. Lanjutkan?`,
+            confirmText: 'Hapus',
+            cancelText: 'Batal',
+            variant: 'danger',
+        });
+        if (!ok) return;
         try {
             await deleteMutation.mutateAsync(row);
         } catch (requestError) {
-            setError(requestError.response?.data?.message || 'Gagal menghapus data.');
+            const message = requestError.response?.data?.message || 'Gagal menghapus data.';
+            setError(message);
+            toast.error(message);
         }
     }
 
@@ -389,7 +409,7 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
                         rangeSeparatorText: 'dari',
                     }}
                     progressPending={loading}
-                    progressComponent={<div className="px-5 py-10 text-sm text-slate-500">Memuat data...</div>}
+                    progressComponent={<TableLoader />}
                     noDataComponent={<div className="px-5 py-12 text-sm text-slate-500">Belum ada data.</div>}
                     subHeader={
                         <div className="flex w-full flex-wrap items-center gap-3 py-3">
@@ -468,7 +488,10 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
                         </div>
                         <div className="mt-6 flex justify-end gap-3">
                             <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 transition cursor-pointer hover:bg-slate-100 hover:text-slate-600">Batal</button>
-                            <button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-indigo-700">Simpan</button>
+                            <button type="submit" disabled={saveMutation.isPending} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-indigo-700 disabled:opacity-60">
+                                {saveMutation.isPending && <Spinner size="sm" className="text-white" />}
+                                {saveMutation.isPending ? 'Menyimpan...' : 'Simpan'}
+                            </button>
                         </div>
                     </form>
                 </div>
@@ -511,7 +534,10 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
                         </div>
                         <div className="mt-6 flex justify-end gap-3">
                             <button type="button" onClick={() => setRowActionRow(null)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 transition cursor-pointer hover:bg-slate-100 hover:text-slate-600">Batal</button>
-                            <button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-indigo-700">Simpan</button>
+                            <button type="submit" disabled={saveMutation.isPending} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-indigo-700 disabled:opacity-60">
+                                {saveMutation.isPending && <Spinner size="sm" className="text-white" />}
+                                {saveMutation.isPending ? 'Menyimpan...' : 'Simpan'}
+                            </button>
                         </div>
                     </form>
                 </div>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { PageLoader } from '../components/Loading';
 import api from '../lib/api';
 
 function formatRupiah(value) {
@@ -76,7 +77,7 @@ export default function ReceiptPage() {
     }, [transaction]);
 
     if (loading) {
-        return <div className="p-8 text-center text-sm text-slate-500">Memuat struk...</div>;
+        return <PageLoader label="Memuat struk..." />;
     }
 
     if (error) {

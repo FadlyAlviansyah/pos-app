@@ -1,8 +1,35 @@
 import ModulePage from './ModulePage';
 import { useNavigate } from 'react-router-dom';
 
+function formatRupiah(value) {
+    return `Rp ${Number(value || 0).toLocaleString('id-ID')}`;
+}
+
+function getTransactionType(row) {
+    const invoice = String(row?.invoice_number || '');
+    const items = Array.isArray(row?.items) ? row.items : [];
+
+    if (invoice.startsWith('DP-')) {
+        return { text: 'DP Booking', className: 'bg-amber-50 text-amber-700' };
+    }
+
+    const hasBooking = items.some((item) => String(item.sku || '').startsWith('BKG-'));
+    const hasProduct = items.some((item) => item.product_id !== null && item.product_id !== undefined);
+
+    if (hasBooking && hasProduct) {
+        return { text: 'Produk & Pelunasan', className: 'bg-indigo-50 text-indigo-700' };
+    }
+
+    if (hasBooking) {
+        return { text: 'Pelunasan Layanan', className: 'bg-purple-50 text-purple-700' };
+    }
+
+    return { text: 'Produk', className: 'bg-slate-100 text-slate-700' };
+}
+
 function TransactionExpandedRow({ data }) {
-    const transactions = data || [];
+    const transactions = data || {};
+    const items = Array.isArray(transactions.items) ? transactions.items : [];
     const navigate = useNavigate();
 
     return (
@@ -19,40 +46,52 @@ function TransactionExpandedRow({ data }) {
             </div>
             <div className="px-4 py-2 grid grid-cols-6">
                 <div className="mb-2 lg:col-span-3">
-                    <p className="text-sm"><span className="font-semibold">Kasir: </span>{transactions.user.name}</p>
+                    <p className="text-sm"><span className="font-semibold">Kasir: </span>{transactions.user?.name || '-'}</p>
                     <p className="text-sm"><span className="font-semibold">Cabang: </span>{transactions.branch ? transactions.branch.name : '-'}</p>
+                    {transactions.notes && (
+                        <p className="text-sm"><span className="font-semibold">Catatan: </span>{transactions.notes}</p>
+                    )}
                 </div>
                 <div className="mb-2 lg:col-span-3">
                     <p className="text-sm"><span className="font-semibold">Pelanggan: </span>{transactions.customer ? transactions.customer.name : '-'}</p>
-                    <p className="text-sm"><span className="font-semibold">Poin Yang Didapatkan: </span>{transactions.points_earned}</p>
-                    <p className="text-sm"><span className="font-semibold">Poin Yang Digunakan: </span>{transactions.points_redeemed}</p>
+                    <p className="text-sm"><span className="font-semibold">Poin Yang Didapatkan: </span>{transactions.points_earned ?? 0}</p>
+                    <p className="text-sm"><span className="font-semibold">Poin Yang Digunakan: </span>{transactions.points_redeemed ?? 0}</p>
                 </div>
             </div>
             <table className="min-w-full divide-y divide-gray-200">
                 <thead className="bg-gray-100">
                     <tr>
-                        <th className="px-4 py-2 text-left text-xs font-medium text-gray-700">Produk</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-gray-700">Item / Layanan</th>
                         <th className="px-4 py-2 text-left text-xs font-medium text-gray-700">Jumlah</th>
                         <th className="px-4 py-2 text-left text-xs font-medium text-gray-700">Harga</th>
                         <th className="px-4 py-2 text-left text-xs font-medium text-gray-700">Subtotal</th>
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200 text-sm">
-                    {transactions.items.map((item) => (
-                        <tr key={item.id}>
-                            <td className="px-4 py-2">{item.product_name}</td>
-                            <td className="px-4 py-2">{item.quantity}</td>
-                            <td className="px-4 py-2">{item.price}</td>
-                            <td className="px-4 py-2">{item.subtotal}</td>
+                    {items.length > 0 ? (
+                        items.map((item) => (
+                            <tr key={item.id}>
+                                <td className="px-4 py-2">{item.product_name}</td>
+                                <td className="px-4 py-2">{item.quantity}</td>
+                                <td className="px-4 py-2">{formatRupiah(item.price)}</td>
+                                <td className="px-4 py-2">{formatRupiah(item.subtotal)}</td>
+                            </tr>
+                        ))
+                    ) : (
+                        <tr>
+                            <td className="px-4 py-2">{transactions.notes || 'DP Booking Layanan'}</td>
+                            <td className="px-4 py-2">1</td>
+                            <td className="px-4 py-2">{formatRupiah(transactions.subtotal ?? transactions.total)}</td>
+                            <td className="px-4 py-2">{formatRupiah(transactions.subtotal ?? transactions.total)}</td>
                         </tr>
-                    ))}
+                    )}
                     <tr className="bg-gray-100">
                         <td className="px-4 py-2 font-semibold" colSpan="3">Pajak</td>
-                        <td className="px-4 py-2">{transactions.tax}</td>
+                        <td className="px-4 py-2">{formatRupiah(transactions.tax)}</td>
                     </tr>
                     <tr className="">
                         <td className="px-4 py-2 font-semibold" colSpan="3">Total</td>
-                        <td className="px-4 py-2">{transactions.total}</td>
+                        <td className="px-4 py-2 font-semibold">{formatRupiah(transactions.total)}</td>
                     </tr>
                 </tbody>
             </table>
@@ -67,6 +106,18 @@ const CONFIG = {
     expandableRowsComponent: TransactionExpandedRow,
     columns: [
         ['invoice_number', 'No. Struk'],
+        [
+            'invoice_number',
+            'Jenis',
+            (value, row) => {
+                const badge = getTransactionType(row);
+                return (
+                    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${badge.className}`}>
+                        {badge.text}
+                    </span>
+                );
+            },
+        ],
         ['created_at', 'Tanggal'],
         [
             'payment_details.0.payment_type',
@@ -76,7 +127,7 @@ const CONFIG = {
                 value || row.payment_method,
             ),
         ],
-        ['total', 'Total'],
+        ['total', 'Total', (value) => formatRupiah(value)],
         ['status', 'Status', (value) => renderBadge(STATUS_LABELS, value)],
     ],
     fields: [

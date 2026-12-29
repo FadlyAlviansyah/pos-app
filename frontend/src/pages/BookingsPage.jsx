@@ -5,8 +5,11 @@ import {
     useQueryClient,
 } from '@tanstack/react-query';
 import DataTable from 'react-data-table-component';
+import { toast } from 'sonner';
 import { PlusIcon, SearchIcon } from '../components/Icons';
+import { TableLoader } from '../components/Loading';
 import { useAuth } from '../context/AuthContext';
+import { useConfirm } from '../context/ConfirmContext';
 import api from '../lib/api';
 import CreatableSelect from 'react-select/creatable';
 import Select from 'react-select';
@@ -158,6 +161,7 @@ const INITIAL_FORM = {
 
 export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Kelola jadwal booking layanan pelanggan', icon: Icon }) {
     const { user } = useAuth();
+    const confirm = useConfirm();
     const queryClient = useQueryClient();
 
     const isOwnerOrAdmin = ['owner', 'admin'].includes(user?.role);
@@ -286,6 +290,7 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
         },
         onSuccess: async () => {
             await queryClient.invalidateQueries({ queryKey: ['service-bookings'] });
+            toast.success('Booking berhasil disimpan.');
             setModalOpen(false);
         },
     });
@@ -294,6 +299,7 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
         mutationFn: (row) => api.delete(`/service-bookings/${row.id}`),
         onSuccess: async () => {
             await queryClient.invalidateQueries({ queryKey: ['service-bookings'] });
+            toast.success('Booking berhasil dibatalkan.');
         },
     });
 
@@ -316,6 +322,7 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
         mutationFn: ({ bookingId, status }) => api.put(`/service-bookings/${bookingId}`, { status }),
         onSuccess: async () => {
             await queryClient.invalidateQueries({ queryKey: ['service-bookings'] });
+            toast.success('Status booking berhasil diperbarui.');
             setStatusBooking(null);
             setNextStatus('');
             setStatusError('');
@@ -568,14 +575,23 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
     }
 
     async function handleCancel(row) {
-        if (!window.confirm(`Batalkan booking #${row.id} (${row.service?.name || 'Layanan'})?`)) return;
+        const ok = await confirm({
+            title: 'Batalkan booking?',
+            message: `Booking #${row.id} (${row.service?.name || 'Layanan'}) akan dibatalkan. Lanjutkan?`,
+            confirmText: 'Ya, Batalkan',
+            cancelText: 'Kembali',
+            variant: 'danger',
+        });
+        if (!ok) return;
         try {
             await updateStatusMutation.mutateAsync({
                 bookingId: row.id,
                 status: 'cancelled',
             });
         } catch (requestError) {
-            setError(requestError.response?.data?.message || 'Gagal membatalkan booking.');
+            const message = requestError.response?.data?.message || 'Gagal membatalkan booking.';
+            setError(message);
+            toast.error(message);
         }
     }
 
@@ -783,7 +799,7 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
                         rangeSeparatorText: 'dari',
                     }}
                     progressPending={loading}
-                    progressComponent={<div className="px-5 py-10 text-sm text-slate-500">Memuat data...</div>}
+                    progressComponent={<TableLoader />}
                     noDataComponent={<div className="px-5 py-12 text-sm text-slate-500">Belum ada data booking.</div>}
                     customStyles={DATA_TABLE_STYLES}
                     highlightOnHover

@@ -8,6 +8,7 @@ import {
 } from '../components/Icons';
 import { getNavItemByPath, getVisibleNavGroups } from '../config/navigation';
 import { useAuth } from '../context/AuthContext';
+import { useConfirm } from '../context/ConfirmContext';
 import api from '../lib/api';
 
 const ROLE_LABELS = {
@@ -30,6 +31,7 @@ function getInitials(name) {
 
 export default function AppLayout() {
     const { user, logout } = useAuth();
+    const confirm = useConfirm();
     const { pathname } = useLocation();
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [apiStatus, setApiStatus] = useState('checking');
@@ -148,7 +150,16 @@ export default function AppLayout() {
                 </div>
                 <button
                     type="button"
-                    onClick={logout}
+                    onClick={async () => {
+                        const ok = await confirm({
+                            title: 'Keluar dari aplikasi?',
+                            message: 'Sesi login Anda akan berakhir dan Anda perlu masuk kembali.',
+                            confirmText: 'Keluar',
+                            cancelText: 'Batal',
+                            variant: 'warning',
+                        });
+                        if (ok) logout();
+                    }}
                     className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition cursor-pointer hover:bg-slate-50 hover:text-red-600"
                 >
                     <LogoutIcon className="h-4 w-4" />

@@ -182,8 +182,11 @@ class MidtransController extends Controller
                 abort(422, 'Pelanggan wajib dipilih untuk menukar poin.');
             }
 
+            $branch->loadMissing('business');
+            $taxRate = max(0, (float) ($branch->business?->tax_rate ?? 0));
+            $taxRateLabel = rtrim(rtrim(number_format($taxRate, 2, '.', ''), '0'), '.');
             $taxableSubtotal = max(0, $subtotal - $discount);
-            $tax = round($taxableSubtotal * 0.10, 2);
+            $tax = round($taxableSubtotal * ($taxRate / 100), 2);
             $total = $taxableSubtotal + $tax;
 
             if ($discount > 0) {
@@ -195,12 +198,14 @@ class MidtransController extends Controller
                 ];
             }
 
-            $itemDetails[] = [
-                'id' => 'TAX',
-                'price' => (int) round($tax),
-                'quantity' => 1,
-                'name' => 'Pajak 10%',
-            ];
+            if ($tax > 0) {
+                $itemDetails[] = [
+                    'id' => 'TAX',
+                    'price' => (int) round($tax),
+                    'quantity' => 1,
+                    'name' => 'Pajak '.$taxRateLabel.'%',
+                ];
+            }
 
             $orderId = 'POS-'.$invoiceNumber;
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     CashRegisterIcon,
     PlusIcon,
@@ -8,6 +9,11 @@ import {
 import { useAuth } from '../context/AuthContext';
 import api from '../lib/api';
 
+async function fetchApiData(endpoint) {
+    const response = await api.get(endpoint);
+    return response.data.data || [];
+}
+
 function formatRupiah(value) {
     return `Rp ${value.toLocaleString('id-ID')}`;
 }
@@ -15,17 +21,15 @@ function formatRupiah(value) {
 export default function PosPage() {
     const { user } = useAuth();
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const canSwitchBranch = ['admin', 'owner'].includes(user?.role);
-    const [branches, setBranches] = useState([]);
-    const [selectedBranchId, setSelectedBranchId] = useState(
-        user?.branch_id ? String(user.branch_id) : '',
-    );
+    const [selectedBranchId, setSelectedBranchId] = useState(() => {
+        if (user?.branch_id) return String(user.branch_id);
+        return localStorage.getItem('pos_last_branch_id') || '';
+    });
     const [search, setSearch] = useState('');
     const [activeCategory, setActiveCategory] = useState('Semua');
     const [cart, setCart] = useState([]);
-    const [products, setProducts] = useState([]);
-    const [categories, setCategories] = useState([]);
-    const [customers, setCustomers] = useState([]);
     const [customerSearch, setCustomerSearch] = useState('');
     const [selectedCustomerId, setSelectedCustomerId] = useState('');
     const [customerModalOpen, setCustomerModalOpen] = useState(false);
@@ -37,10 +41,98 @@ export default function PosPage() {
         address: '',
     });
     const [redeemedPoints, setRedeemedPoints] = useState(0);
-    const [bookings, setBookings] = useState([]);
     const [bookingModalOpen, setBookingModalOpen] = useState(false);
-    const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+
+    const { data: branches = [] } = useQuery({
+        queryKey: ['api-options', '/branches', user?.business_id],
+        queryFn: () => fetchApiData('/branches'),
+        enabled: canSwitchBranch,
+        staleTime: 10 * 60_000, // 10 menit (jarang berubah)
+    });
+
+    useEffect(() => {
+        if (canSwitchBranch && !selectedBranchId && branches[0]?.id) {
+            setSelectedBranchId(String(branches[0].id));
+        }
+
+        if (selectedBranchId) {
+            localStorage.setItem('pos_last_branch_id', String(selectedBranchId));
+        }
+    }, [canSwitchBranch, selectedBranchId, branches]);
+
+    const branchReady = !canSwitchBranch || Boolean(selectedBranchId);
+    const productUrl = selectedBranchId ? `/products?branch_id=${selectedBranchId}` : '/products';
+
+    const {
+        data: products = [],
+        isPending: productsPending,
+        error: productsError,
+    } = useQuery({
+        queryKey: ['module', '/products', user?.business_id, selectedBranchId],
+        queryFn: () => fetchApiData(productUrl),
+        enabled: branchReady,
+        staleTime: 60_000, // 1 menit
+        placeholderData: (prev) => prev, // tampilan tidak blank saat ganti cabang
+    });
+
+    const { data: categories = [] } = useQuery({
+        queryKey: ['api-options', '/categories', user?.business_id],
+        queryFn: () => fetchApiData('/categories'),
+        enabled: branchReady,
+        staleTime: 10 * 60_000,
+    });
+
+    const { data: customers = [] } = useQuery({
+        queryKey: ['api-options', '/customers', user?.business_id],
+        queryFn: () => fetchApiData('/customers'),
+        enabled: branchReady,
+        staleTime: 2 * 60_000, // 2 menit
+    });
+
+    const { data: rawBookings = [] } = useQuery({
+        queryKey: ['service-bookings', user?.business_id, selectedBranchId],
+        queryFn: () => fetchApiData(
+            selectedBranchId
+                ? `/service-bookings?branch_id=${selectedBranchId}`
+                : '/service-bookings',
+        ),
+        enabled: branchReady, // atau ubah jadi: branchReady && bookingModalOpen jika tidak perlu badge jumlah
+        staleTime: 30_000,
+    });
+
+    const { data: settingData } = useQuery({
+        queryKey: ['settings', user?.business_id],
+        queryFn: async () => {
+            const response = await api.get('/settings');
+            return response.data.data || null;
+        },
+        enabled: branchReady,
+        staleTime: 10 * 60_000,
+    });
+
+    const taxRate = Number(settingData?.business?.tax_rate ?? 0);
+    const bookings = useMemo(
+        () => rawBookings.filter((booking) => {
+            const remaining = Number(booking.price || 0) - Number(booking.down_payment || 0);
+            return ['confirmed', 'in_progress'].includes(String(booking.status).toLowerCase())
+                && remaining > 0
+                && (!selectedBranchId || String(booking.branch_id) === String(selectedBranchId));
+        }),
+        [rawBookings, selectedBranchId],
+    );
+    const loading = branchReady && productsPending;
+
+    useEffect(() => {
+        if (productsError) {
+            setError(productsError.response?.data?.message || 'Gagal memuat data kasir.');
+        }
+    }, [productsError]);
+
+    useEffect(() => {
+        setCart([]);
+    }, [selectedBranchId]);
+
     const categoryNames = ['Semua', ...new Set(
         categories
             .map((category) => category.name)
@@ -57,52 +149,6 @@ export default function PosPage() {
     const selectedCustomer = customers.find(
         (customer) => String(customer.id) === String(selectedCustomerId),
     );
-
-    useEffect(() => {
-        if (!canSwitchBranch) return;
-        api.get('/branches')
-            .then((response) => {
-                const list = response.data.data || [];
-                setBranches(list);
-                setSelectedBranchId((current) => current || (list[0]?.id ? String(list[0].id) : ''));
-            })
-            .catch(() => setBranches([]));
-    }, [canSwitchBranch]);
-
-    async function loadPosData(branchId) {
-        setLoading(true);
-        setError('');
-        try {
-            const productUrl = branchId ? `/products?branch_id=${branchId}` : '/products';
-            const [productResponse, categoryResponse, customerResponse, bookingResponse] = await Promise.all([
-                api.get(productUrl),
-                api.get('/categories'),
-                api.get('/customers'),
-                api.get('/service-bookings'),
-            ]);
-            setProducts(productResponse.data.data || []);
-            setCategories(categoryResponse.data.data || []);
-            setCustomers(customerResponse.data.data || []);
-            setBookings(
-                (bookingResponse.data.data || []).filter((booking) => {
-                    const remaining = Number(booking.price || 0) - Number(booking.down_payment || 0);
-                    return ['confirmed', 'in_progress'].includes(String(booking.status).toLowerCase())
-                        && remaining > 0
-                        && (!branchId || String(booking.branch_id) === String(branchId));
-                }),
-            );
-        } catch (requestError) {
-            setError(requestError.response?.data?.message || 'Gagal memuat data kasir.');
-        } finally {
-            setLoading(false);
-        }
-    }
-
-    useEffect(() => {
-        if (canSwitchBranch && !selectedBranchId) return;
-        loadPosData(selectedBranchId);
-        setCart([]);
-    }, [selectedBranchId, canSwitchBranch]);
 
     const filteredProducts = useMemo(() => {
         return products.filter((product) => {
@@ -187,7 +233,7 @@ export default function PosPage() {
     }
 
     const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
-    const tax = subtotal * 0.10;
+    const tax = subtotal * (taxRate / 100);
     const grossTotal = subtotal + tax;
     const maxRedeemablePoints = selectedCustomer
         ? Math.min(Number(selectedCustomer.points || 0), Math.floor(grossTotal))
@@ -211,7 +257,10 @@ export default function PosPage() {
                 branch_id: selectedBranchId ? Number(selectedBranchId) : null,
             });
             const customer = response.data.data;
-            setCustomers((current) => [...current, customer]);
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['api-options', '/customers'], refetchType: 'all' }),
+                queryClient.invalidateQueries({ queryKey: ['module', '/customers'], refetchType: 'all' }),
+            ]);
             setSelectedCustomerId(String(customer.id));
             setCustomerSearch(customer.name);
             setCustomerForm({ name: '', phone: '', email: '', address: '' });
@@ -702,7 +751,7 @@ export default function PosPage() {
                         )}
                     </div>
                     <div className="mb-4 flex items-center justify-between text-sm">
-                        <span className="text-slate-600">Total (termasuk PPN 10%)</span>
+                        <span className="text-slate-600">Total (termasuk pajak {taxRate}%)</span>
                         <span className="text-lg font-semibold text-slate-900">
                             {formatRupiah(total)}
                         </span>

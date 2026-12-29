@@ -71,7 +71,7 @@ class ServiceBookingController extends Controller
             $request->user(),
             'branch_id',
         )
-            ->with(['branch', 'customer', 'user', 'service'])
+            ->with(['branch:id,name', 'customer:id,name,phone', 'user', 'service'])
             ->orderByRaw("FIELD(status, 'pending', 'confirmed', 'in_progress', 'completed', 'cancelled')")
             ->orderBy('start_at')
             ->get();
