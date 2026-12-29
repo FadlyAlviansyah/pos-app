@@ -16,12 +16,13 @@ return new class extends Migration
             $table->foreignId('business_id')->constrained()->cascadeOnDelete();
             $table->foreignId('branch_id')->constrained()->cascadeOnDelete();
             $table->foreignId('customer_id')->nullable()->constrained()->nullOnDelete();
-            $table->foreignId('employee_id')->nullable()->constrained('users')->nullOnDelete();
-            $table->foreignId('service_id')->constrained('services')->restrictOnDelete();
+            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('service_id')->constrained()->restrictOnDelete();
             $table->foreignId('transaction_id')->nullable()->constrained()->nullOnDelete();
             $table->dateTime('start_at');
             $table->dateTime('end_at');
             $table->decimal('price', 12, 2);
+            $table->decimal('down_payment', 12, 2);
             $table->enum('status', [
                 'pending',
                 'confirmed',
@@ -34,7 +35,7 @@ return new class extends Migration
             $table->softDeletes();
 
             $table->index(['business_id', 'branch_id', 'start_at']);
-            $table->index(['employee_id', 'start_at']);
+            $table->index(['user_id', 'start_at']);
         });
     }
 

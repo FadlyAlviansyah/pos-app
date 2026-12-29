@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Models\ServiceBooking;
 use App\Models\Transaction;
 use App\Models\TransactionPaymentDetail;
 use App\Support\BranchStock;
@@ -63,7 +64,7 @@ class MidtransController extends Controller
             'branch_id' => ['sometimes', 'nullable', 'exists:branches,id'],
             'customer_id' => ['nullable', 'exists:customers,id'],
             'points_redeemed' => ['sometimes', 'integer', 'min:0'],
-            'items' => ['required', 'array', 'min:1'],
+            'items' => ['sometimes', 'array'],
             'items.*.product_id' => [
                 'required',
                 Rule::exists('products', 'id')
@@ -72,7 +73,22 @@ class MidtransController extends Controller
                         ->whereNull('deleted_at')),
             ],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'service_booking_ids' => ['sometimes', 'array'],
+            'service_booking_ids.*' => [
+                'required',
+                'integer',
+                Rule::exists('service_bookings', 'id')
+                    ->where(fn ($query) => $query
+                        ->where('branch_id', $branch->id)
+                        ->whereNull('deleted_at')),
+            ],
         ]);
+
+        if (empty($validated['items']) && empty($validated['service_booking_ids'])) {
+            return response()->json([
+                'message' => 'Keranjang tidak boleh kosong.',
+            ], 422);
+        }
 
         $result = DB::transaction(function () use ($validated, $request, $branch): array {
             $subtotal = 0;
@@ -80,7 +96,7 @@ class MidtransController extends Controller
             $lineItems = [];
             $invoiceNumber = 'INV-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4));
 
-            foreach ($validated['items'] as $input) {
+            foreach ($validated['items'] ?? [] as $input) {
                 $product = Product::query()
                     ->whereKey($input['product_id'])
                     ->where('business_id', $branch->business_id)
@@ -112,6 +128,38 @@ class MidtransController extends Controller
                     'quantity' => $quantity,
                     'subtotal' => $lineSubtotal,
                 ];
+            }
+
+            $bookingsToSettle = [];
+            foreach ($validated['service_booking_ids'] ?? [] as $bookingId) {
+                $booking = ServiceBooking::query()
+                    ->with('service')
+                    ->whereKey($bookingId)
+                    ->where('branch_id', $branch->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if (! in_array($booking->status, ['confirmed', 'in_progress'], true)) {
+                    abort(422, "Booking #{$booking->id} belum dikonfirmasi atau sudah selesai.");
+                }
+
+                $remaining = max(0, (float) $booking->price - (float) $booking->down_payment);
+                $subtotal += $remaining;
+                $itemDetails[] = [
+                    'id' => 'BKG-'.$booking->id,
+                    'price' => (int) round($remaining),
+                    'quantity' => 1,
+                    'name' => Str::limit('Pelunasan '.($booking->service?->name ?? 'Layanan'), 50, ''),
+                ];
+                $lineItems[] = [
+                    'product_id' => null,
+                    'product_name' => 'Pelunasan: '.($booking->service?->name ?? 'Layanan'),
+                    'sku' => 'BKG-'.$booking->id,
+                    'price' => $remaining,
+                    'quantity' => 1,
+                    'subtotal' => $remaining,
+                ];
+                $bookingsToSettle[] = $booking;
             }
 
             $discount = 0.0;
@@ -190,6 +238,10 @@ class MidtransController extends Controller
                 $transaction->items()->create($item);
             }
 
+            foreach ($bookingsToSettle as $booking) {
+                $booking->update(['transaction_id' => $transaction->id]);
+            }
+
             $payer = $request->user();
             $customerName = $customer?->name ?: $payer->name;
             $nameParts = preg_split('/\s+/', trim((string) $customerName), 2) ?: [];
@@ -225,6 +277,117 @@ class MidtransController extends Controller
 
         return response()->json([
             'message' => 'Token pembayaran Midtrans berhasil dibuat.',
+            'data' => [
+                'transaction' => $result['transaction'],
+                'snap_token' => $result['snap_token'],
+            ],
+        ], 201);
+    }
+
+    public function createBookingDpSnap(Request $request, ServiceBooking $booking): JsonResponse
+    {
+        if ((string) config('midtrans.server_key') === '' ||
+            (string) config('midtrans.client_key') === '') {
+            return response()->json([
+                'message' => 'Konfigurasi Midtrans belum lengkap. Isi MIDTRANS_SERVER_KEY dan MIDTRANS_CLIENT_KEY di file .env Laravel.',
+            ], 503);
+        }
+
+        if ($booking->status !== 'pending') {
+            return response()->json([
+                'message' => 'Pembayaran DP hanya dapat dilakukan untuk booking berstatus menunggu (pending).',
+            ], 422);
+        }
+
+        $minDp = (int) ceil((float) $booking->price * 0.3);
+        $maxDp = (int) round((float) $booking->price);
+
+        $validated = $request->validate([
+            'down_payment' => ['required', 'numeric', "min:{$minDp}", "max:{$maxDp}"],
+        ], [
+            'down_payment.min' => 'DP minimal adalah 30% (Rp '.number_format($minDp, 0, ',', '.').').',
+            'down_payment.max' => 'DP tidak boleh melebihi harga layanan.',
+        ]);
+
+        $booking->loadMissing(['customer', 'service', 'branch']);
+        $downPayment = (int) round((float) $validated['down_payment']);
+
+        $result = DB::transaction(function () use ($request, $booking, $downPayment): array {
+            $invoiceNumber = 'DP-'.$booking->id.'-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4));
+            $orderId = 'BKG-DP-'.$booking->id.'-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4));
+
+            $transaction = Transaction::create([
+                'invoice_number' => $invoiceNumber,
+                'user_id' => $request->user()->id,
+                'customer_id' => $booking->customer_id,
+                'branch_id' => $booking->branch_id,
+                'payment_method' => 'midtrans',
+                'subtotal' => $downPayment,
+                'discount' => 0,
+                'tax' => 0,
+                'total' => $downPayment,
+                'paid_amount' => 0,
+                'change_amount' => 0,
+                'status' => 'pending',
+                'stock_processed' => false,
+                'notes' => 'DP Booking #'.$booking->id.' ('.($booking->service?->name ?? 'Layanan').')',
+            ]);
+
+            $paymentDetail = SoftDeleteAware::restoreOrCreate(
+                TransactionPaymentDetail::class,
+                [
+                    'gateway' => 'midtrans',
+                    'gateway_reference' => $orderId,
+                ],
+                [
+                    'transaction_id' => $transaction->id,
+                    'gateway_status' => 'pending',
+                    'expires_at' => now()->addHour(),
+                ],
+            );
+
+            $booking->update(['transaction_id' => $transaction->id]);
+
+            $payer = $request->user();
+            $customer = $booking->customer;
+            $customerName = $customer?->name ?: $payer->name;
+            $nameParts = preg_split('/\s+/', trim((string) $customerName), 2) ?: [];
+            $firstName = Str::limit($nameParts[0] ?: 'Pelanggan', 20, '');
+            $lastName = Str::limit($nameParts[1] ?? '', 20, '');
+
+            $params = [
+                'transaction_details' => [
+                    'order_id' => $orderId,
+                    'gross_amount' => $downPayment,
+                ],
+                'item_details' => [
+                    [
+                        'id' => 'BKG-DP-'.$booking->id,
+                        'price' => $downPayment,
+                        'quantity' => 1,
+                        'name' => Str::limit('DP '.($booking->service?->name ?? 'Layanan'), 50, ''),
+                    ],
+                ],
+                'customer_details' => [
+                    'first_name' => $firstName,
+                    'last_name' => $lastName,
+                    'email' => $customer?->email ?: $payer->email ?: 'customer@pos.test',
+                    'phone' => $customer?->phone ?: '080000000000',
+                ],
+            ];
+
+            $this->configureMidtrans();
+            $snapToken = Snap::getSnapToken($params);
+            $paymentDetail->update(['checkout_token' => $snapToken]);
+
+            return [
+                'transaction' => $transaction->fresh(['customer', 'branch']),
+                'snap_token' => $snapToken,
+            ];
+        });
+
+        return response()->json([
+            'message' => 'Token pembayaran DP Midtrans berhasil dibuat.',
             'data' => [
                 'transaction' => $result['transaction'],
                 'snap_token' => $result['snap_token'],
@@ -383,6 +546,22 @@ class MidtransController extends Controller
                 $locked->paid_amount = $grossAmount;
                 $locked->change_amount = 0;
                 $paymentDetail->settled_at = now();
+
+                if (str_starts_with($gatewayReference, 'BKG-DP-')) {
+                    ServiceBooking::query()
+                        ->where('transaction_id', $locked->id)
+                        ->update([
+                            'down_payment' => (int) round($grossAmount),
+                            'status' => 'confirmed',
+                        ]);
+                } elseif (str_starts_with($gatewayReference, 'POS-')) {
+                    ServiceBooking::query()
+                        ->where('transaction_id', $locked->id)
+                        ->whereIn('status', ['confirmed', 'in_progress'])
+                        ->update([
+                            'status' => 'completed',
+                        ]);
+                }
 
                 if (! $locked->points_awarded && $locked->customer_id) {
                     $customer = Customer::query()->lockForUpdate()->find($locked->customer_id);

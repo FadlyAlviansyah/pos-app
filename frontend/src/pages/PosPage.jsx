@@ -37,6 +37,8 @@ export default function PosPage() {
         address: '',
     });
     const [redeemedPoints, setRedeemedPoints] = useState(0);
+    const [bookings, setBookings] = useState([]);
+    const [bookingModalOpen, setBookingModalOpen] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const categoryNames = ['Semua', ...new Set(
@@ -72,14 +74,23 @@ export default function PosPage() {
         setError('');
         try {
             const productUrl = branchId ? `/products?branch_id=${branchId}` : '/products';
-            const [productResponse, categoryResponse, customerResponse] = await Promise.all([
+            const [productResponse, categoryResponse, customerResponse, bookingResponse] = await Promise.all([
                 api.get(productUrl),
                 api.get('/categories'),
                 api.get('/customers'),
+                api.get('/service-bookings'),
             ]);
             setProducts(productResponse.data.data || []);
             setCategories(categoryResponse.data.data || []);
             setCustomers(customerResponse.data.data || []);
+            setBookings(
+                (bookingResponse.data.data || []).filter((booking) => {
+                    const remaining = Number(booking.price || 0) - Number(booking.down_payment || 0);
+                    return ['confirmed', 'in_progress'].includes(String(booking.status).toLowerCase())
+                        && remaining > 0
+                        && (!branchId || String(booking.branch_id) === String(branchId));
+                }),
+            );
         } catch (requestError) {
             setError(requestError.response?.data?.message || 'Gagal memuat data kasir.');
         } finally {
@@ -108,6 +119,39 @@ export default function PosPage() {
             return matchCategory && matchSearch;
         });
     }, [products, search, activeCategory]);
+
+    function addBookingToCart(booking) {
+        const cartKey = `booking-${booking.id}`;
+        const remaining = Math.max(0, Number(booking.price || 0) - Number(booking.down_payment || 0));
+
+        setCart((prev) => {
+            if (prev.some((item) => item.id === cartKey)) {
+                return prev;
+            }
+            return [
+                ...prev,
+                {
+                    id: cartKey,
+                    booking_id: booking.id,
+                    type: 'booking',
+                    name: `Pelunasan: ${booking.service?.name || 'Layanan'}`,
+                    sku: `BKG-${booking.id}`,
+                    price: remaining,
+                    stock: 1,
+                    qty: 1,
+                },
+            ];
+        });
+
+        if (booking.customer_id && !selectedCustomerId) {
+            setSelectedCustomerId(String(booking.customer_id));
+            if (booking.customer?.name) {
+                setCustomerSearch(booking.customer.name);
+            }
+        }
+
+        setBookingModalOpen(false);
+    }
 
     function addToCart(product) {
         if (product.stock <= 0) return;
@@ -198,6 +242,8 @@ export default function PosPage() {
         localStorage.setItem('pos_checkout_cart', JSON.stringify(
             cart.map((item) => ({
                 id: item.id,
+                booking_id: item.booking_id ?? null,
+                type: item.type || 'product',
                 name: item.name,
                 sku: item.sku,
                 price: item.price,
@@ -247,10 +293,17 @@ export default function PosPage() {
                             type="text"
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
-                            placeholder="Cari nama produk/SKU..."
+                            placeholder="Cari nama produk, layanan, atau SKU..."
                             className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                         />
                     </div>
+                    <button
+                        type="button"
+                        onClick={() => setBookingModalOpen(true)}
+                        className="shrink-0 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 transition cursor-pointer hover:bg-indigo-100"
+                    >
+                        Tarik Booking ({bookings.length})
+                    </button>
                     {canSwitchBranch ? (
                         <select
                             value={selectedBranchId}
@@ -268,6 +321,74 @@ export default function PosPage() {
                             {user.branch.name}
                         </span>
                     ) : null}
+
+                    {bookingModalOpen && (
+                        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
+                            <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <h3 className="text-lg font-semibold text-slate-900">
+                                            Pilih Booking untuk Pelunasan
+                                        </h3>
+                                        <p className="mt-0.5 text-xs text-slate-500">
+                                            Menampilkan booking berstatus Dikonfirmasi / Sedang Berlangsung.
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setBookingModalOpen(false)}
+                                        className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
+                                    >
+                                        Tutup
+                                    </button>
+                                </div>
+
+                                <div className="mt-4 max-h-80 space-y-2 overflow-y-auto">
+                                    {bookings.length === 0 ? (
+                                        <p className="py-6 text-center text-sm text-slate-500">
+                                            Tidak ada booking yang siap dilunasi.
+                                        </p>
+                                    ) : (
+                                        bookings.map((booking) => {
+                                            const price = Number(booking.price || 0);
+                                            const dp = Number(booking.down_payment || 0);
+                                            const remaining = Math.max(0, price - dp);
+                                            const inCart = cart.some((item) => item.id === `booking-${booking.id}`);
+
+                                            return (
+                                                <div
+                                                    key={booking.id}
+                                                    className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-3"
+                                                >
+                                                    <div className="min-w-0">
+                                                        <p className="truncate text-sm font-medium text-slate-900">
+                                                            {booking.customer?.name || '-'} — {booking.service?.name || 'Layanan'}
+                                                        </p>
+                                                        <p className="text-xs text-slate-500">
+                                                            Total: {formatRupiah(price)} · DP: {formatRupiah(dp)}
+                                                        </p>
+                                                    </div>
+                                                    <div className="shrink-0 text-right">
+                                                        <p className="text-sm font-semibold text-indigo-600">
+                                                            {formatRupiah(remaining)}
+                                                        </p>
+                                                        <button
+                                                            type="button"
+                                                            disabled={inCart}
+                                                            onClick={() => addBookingToCart(booking)}
+                                                            className="mt-1 rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700 disabled:bg-slate-300"
+                                                        >
+                                                            {inCart ? 'Di Keranjang' : 'Pilih'}
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
 
                     {customerModalOpen && (
                         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">

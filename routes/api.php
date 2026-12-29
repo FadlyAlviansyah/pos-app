@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\MidtransController;
 use App\Http\Controllers\Api\ProductController;
+use App\Http\Controllers\Api\ServiceBookingController;
 use App\Http\Controllers\Api\ServiceController;
 use App\Http\Controllers\Api\SettingController;
 use App\Http\Controllers\Api\StockController;
@@ -48,6 +49,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/products/{product}', [ProductController::class, 'destroy']);
     });
     Route::apiResource('services', ServiceController::class);
+    Route::post('/service-bookings/{booking}/pay-dp', [ServiceBookingController::class, 'payDownPayment']);
+    Route::post('/service-bookings/{booking}/pay-dp/snap', [MidtransController::class, 'createBookingDpSnap']);
+    Route::apiResource('service-bookings', ServiceBookingController::class);
     Route::apiResource('customers', CustomerController::class);
     Route::get('/stocks/balances', [StockController::class, 'balances']);
     Route::get('/stocks', [StockController::class, 'index']);

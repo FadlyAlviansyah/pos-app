@@ -102,14 +102,22 @@ export default function CheckoutPage() {
             const checkoutBranchId = localStorage.getItem('pos_checkout_branch_id') || user?.branch_id || null;
             const checkoutCustomerId = localStorage.getItem('pos_checkout_customer_id') || customer?.id || null;
             const configResponse = await api.get('/payments/midtrans/config');
+            const productItems = cart
+                .filter((item) => item.type !== 'booking')
+                .map((item) => ({
+                    product_id: item.id,
+                    quantity: item.qty,
+                }));
+            const serviceBookingIds = cart
+                .filter((item) => item.type === 'booking')
+                .map((item) => item.booking_id);
+
             const paymentResponse = await api.post('/payments/midtrans/snap', {
                 branch_id: checkoutBranchId ? Number(checkoutBranchId) : null,
                 customer_id: checkoutCustomerId ? Number(checkoutCustomerId) : null,
                 points_redeemed: availableDiscount,
-                items: cart.map((item) => ({
-                    product_id: item.id,
-                    quantity: item.qty,
-                })),
+                items: productItems,
+                service_booking_ids: serviceBookingIds,
             });
 
             const payment = paymentResponse.data.data;

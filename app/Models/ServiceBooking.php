@@ -11,12 +11,13 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'business_id',
     'branch_id',
     'customer_id',
-    'employee_id',
+    'user_id',
     'service_id',
     'transaction_id',
     'start_at',
     'end_at',
     'price',
+    'down_payment',
     'status',
     'notes',
 ])]
@@ -53,14 +54,14 @@ class ServiceBooking extends Model
         return $this->belongsTo(Customer::class);
     }
 
-    public function employee(): BelongsTo
+    public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'employee_id');
+        return $this->belongsTo(User::class);
     }
 
     public function service(): BelongsTo
     {
-        return $this->belongsTo(Service::class, 'service_id');
+        return $this->belongsTo(Service::class);
     }
 
     public function transaction(): BelongsTo

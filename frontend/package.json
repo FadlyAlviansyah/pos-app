@@ -14,7 +14,8 @@
         "react": "^19.0.0",
         "react-data-table-component": "^8.13.0",
         "react-dom": "^19.0.0",
-        "react-router-dom": "^7.18.8"
+        "react-router-dom": "^7.18.8",
+        "react-select": "^5.10.2"
     },
     "devDependencies": {
         "@tailwindcss/vite": "^4.0.0",

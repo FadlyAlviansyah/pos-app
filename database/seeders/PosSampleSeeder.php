@@ -427,11 +427,12 @@ class PosSampleSeeder extends Seeder
             ],
             [
                 'customer_id' => $customer->id,
-                'employee_id' => $owner->id,
+                'user_id' => $owner->id,
                 'transaction_id' => null,
                 'start_at' => $startAt,
                 'end_at' => $startAt->copy()->addMinutes($service->duration_minutes),
                 'price' => $service->price,
+                'down_payment' => $service->price * 0.3,
                 'status' => 'confirmed',
             ],
         );

@@ -55,9 +55,16 @@ function formatValue(key, value) {
         return `Rp ${Number(value).toLocaleString('id-ID')}`;
     }
     if (key === 'is_active') return value ? 'Aktif' : 'Nonaktif';
+    if (key === 'start_at' || key === 'end_at') {
+        return new Date(value).toLocaleString('id-ID');
+    }
     if (key === 'status') {
         const statuses = {
+            pending: 'Menunggu',
+            confirmed: 'Dikonfirmasi',
+            in_progress: 'Sedang Berlangsung',
             completed: 'Selesai',
+            cancelled: 'Dibatalkan',
             active: 'Aktif',
             inactive: 'Nonaktif',
             suspended: 'Ditangguhkan',
@@ -76,6 +83,11 @@ function slugify(value) {
         .trim()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '');
+}
+
+function toDatetimeLocal(value) {
+    if (!value) return '';
+    return String(value).replace(' ', 'T').replace('Z', '').slice(0, 16);
 }
 
 async function fetchApiData(endpoint) {
@@ -100,7 +112,7 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
         isPending: loading,
         error: queryError,
     } = useQuery({
-        queryKey: ['module', config.endpoint],
+        queryKey: ['module', config.endpoint, user?.business_id],
         queryFn: () => fetchApiData(config.endpoint),
         staleTime: 30_000,
     });
@@ -124,7 +136,7 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
 
     const optionQueries = useQueries({
         queries: optionEndpoints.map((endpoint) => ({
-            queryKey: ['api-options', endpoint],
+            queryKey: ['api-options', endpoint, user?.business_id],
             queryFn: () => fetchApiData(endpoint),
             enabled: modalOpen || Boolean(rowActionRow),
             staleTime: 5 * 60_000,
@@ -247,7 +259,17 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
 
     async function openModal(row = null) {
         setEditing(row);
-        setForm(row ? { ...row } : { ...(config.defaults || {}) });
+        const initialForm = row ? { ...row } : { ...(config.defaults || {}) };
+
+        if (row) {
+            visibleFields.forEach(([key, , type]) => {
+                if (type === 'datetime-local') {
+                    initialForm[key] = toDatetimeLocal(row[key]);
+                }
+            });
+        }
+
+        setForm(initialForm);
         setSlugManuallyEdited(Boolean(row));
         setError('');
 

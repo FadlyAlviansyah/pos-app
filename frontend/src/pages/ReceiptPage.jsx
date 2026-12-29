@@ -83,7 +83,7 @@ export default function ReceiptPage() {
         return (
             <div className="mx-auto max-w-md p-8 text-center">
                 <p className="mb-4 text-sm text-red-600">{error}</p>
-                <button type="button" onClick={() => navigate(-1)} className="rounded-lg border px-4 py-2 text-sm">
+                <button type="button" onClick={() => navigate('/pos')} className="rounded-lg border px-4 py-2 text-sm">
                     Kembali
                 </button>
             </div>
@@ -230,7 +230,7 @@ export default function ReceiptPage() {
             `}</style>
 
             <div className="receipt-toolbar">
-                <button type="button" onClick={() => navigate(-1)} className="receipt-action">
+                <button type="button" onClick={() => navigate('/pos')} className="receipt-action">
                     Kembali
                 </button>
                 <div className="receipt-width-switch">

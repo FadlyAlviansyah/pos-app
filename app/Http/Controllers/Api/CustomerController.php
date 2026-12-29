@@ -73,13 +73,16 @@ class CustomerController extends Controller
         return response()->json(['message' => 'Pelanggan berhasil dibuat.', 'data' => $customer], 201);
     }
 
-    public function show(Customer $customer): JsonResponse
+    public function show(Request $request, string $customer): JsonResponse
     {
+        $customer = $this->findCustomer($request, $customer);
+
         return response()->json(['data' => $customer->loadCount('transactions')]);
     }
 
-    public function update(Request $request, Customer $customer): JsonResponse
+    public function update(Request $request, string $customer): JsonResponse
     {
+        $customer = $this->findCustomer($request, $customer);
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'phone' => [
@@ -103,10 +106,18 @@ class CustomerController extends Controller
         return response()->json(['message' => 'Pelanggan berhasil diperbarui.', 'data' => $customer]);
     }
 
-    public function destroy(Customer $customer): JsonResponse
+    public function destroy(Request $request, string $customer): JsonResponse
     {
+        $customer = $this->findCustomer($request, $customer);
         $customer->delete();
 
         return response()->json(['message' => 'Pelanggan berhasil dihapus.']);
+    }
+
+    private function findCustomer(Request $request, string $customer): Customer
+    {
+        return TenantScope::apply(Customer::query(), $request->user())
+            ->whereKey($customer)
+            ->firstOrFail();
     }
 }

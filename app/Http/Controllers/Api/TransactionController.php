@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Models\ServiceBooking;
 use App\Models\Transaction;
 use App\Support\BranchStock;
 use Illuminate\Http\JsonResponse;
@@ -44,7 +45,7 @@ class TransactionController extends Controller
             'paid_amount' => ['sometimes', 'numeric', 'min:0'],
             'status' => ['sometimes', 'in:completed,cancelled'],
             'notes' => ['nullable', 'string'],
-            'items' => ['required', 'array', 'min:1'],
+            'items' => ['sometimes', 'array'],
             'items.*.product_id' => [
                 'required',
                 Rule::exists('products', 'id')
@@ -53,7 +54,22 @@ class TransactionController extends Controller
                         ->whereNull('deleted_at')),
             ],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'service_booking_ids' => ['sometimes', 'array'],
+            'service_booking_ids.*' => [
+                'required',
+                'integer',
+                Rule::exists('service_bookings', 'id')
+                    ->where(fn ($query) => $query
+                        ->where('branch_id', $branch->id)
+                        ->whereNull('deleted_at')),
+            ],
         ]);
+
+        if (empty($validated['items']) && empty($validated['service_booking_ids'])) {
+            return response()->json([
+                'message' => 'Keranjang tidak boleh kosong.',
+            ], 422);
+        }
 
         $transaction = DB::transaction(function () use ($validated, $request, $branch): Transaction {
             $status = $validated['status'] ?? 'completed';
@@ -63,7 +79,7 @@ class TransactionController extends Controller
             $items = [];
             $productsToDeduct = [];
 
-            foreach ($validated['items'] as $input) {
+            foreach ($validated['items'] ?? [] as $input) {
                 $product = Product::query()
                     ->whereKey($input['product_id'])
                     ->where('business_id', $branch->business_id)
@@ -90,6 +106,32 @@ class TransactionController extends Controller
                     'quantity' => $quantity,
                     'subtotal' => $lineSubtotal,
                 ];
+            }
+
+            $bookingsToSettle = [];
+            foreach ($validated['service_booking_ids'] ?? [] as $bookingId) {
+                $booking = ServiceBooking::query()
+                    ->with('service')
+                    ->whereKey($bookingId)
+                    ->where('branch_id', $branch->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if (! in_array($booking->status, ['confirmed', 'in_progress'], true)) {
+                    abort(422, "Booking #{$booking->id} belum dikonfirmasi atau sudah selesai.");
+                }
+
+                $remaining = max(0, (float) $booking->price - (float) $booking->down_payment);
+                $subtotal += $remaining;
+                $items[] = [
+                    'product_id' => null,
+                    'product_name' => 'Pelunasan: '.($booking->service?->name ?? 'Layanan'),
+                    'sku' => 'BKG-'.$booking->id,
+                    'price' => $remaining,
+                    'quantity' => 1,
+                    'subtotal' => $remaining,
+                ];
+                $bookingsToSettle[] = $booking;
             }
 
             $discount = (float) ($validated['discount'] ?? 0);
@@ -152,6 +194,15 @@ class TransactionController extends Controller
 
             foreach ($items as $item) {
                 $transaction->items()->create($item);
+            }
+
+            if ($shouldDeduct) {
+                foreach ($bookingsToSettle as $booking) {
+                    $booking->update([
+                        'transaction_id' => $transaction->id,
+                        'status' => 'completed',
+                    ]);
+                }
             }
 
             foreach ($productsToDeduct as $entry) {

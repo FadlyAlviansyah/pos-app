@@ -35,6 +35,14 @@ export const NAV_GROUPS = [
                 roles: ['owner', 'manager', 'staff'],
             },
             {
+                id: 'servicesbookings',
+                path: '/servicesbookings',
+                label: 'Pemesanan Layanan',
+                subtitle: 'Kelola pemesanan layanan yang dilakukan oleh pelanggan.',
+                icon: ConciergeBellIcon,
+                roles: ['owner', 'manager', 'staff'],
+            },
+            {
                 id: 'transactions',
                 path: '/transactions',
                 label: 'Transaksi',

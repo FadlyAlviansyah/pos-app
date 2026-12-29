@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import AppLayout from './layouts/AppLayout';
 import BusinessesPage from './pages/BusinessesPage';
 import BranchesPage from './pages/BranchesPage';
+import BookingsPage from './pages/BookingsPage';
 import CategoriesPage from './pages/CategoriesPage';
 import CustomersPage from './pages/CustomersPage';
 import DashboardPage from './pages/DashboardPage';
@@ -34,6 +35,7 @@ const PAGE_COMPONENTS = {
     transactions: TransactionsPage,
     products: ProductsPage,
     services: ServicesPage,
+    servicesbookings: BookingsPage,
     categories: CategoriesPage,
     inventory: InventoryPage,
     customers: CustomersPage,
