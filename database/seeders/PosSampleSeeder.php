@@ -16,6 +16,7 @@ use App\Models\TransactionPaymentDetail;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -195,6 +196,9 @@ class PosSampleSeeder extends Seeder
 
         $kopi = Product::where('business_id', $business->id)->where('sku', 'MNM-001')->first();
         $nasi = Product::where('business_id', $business->id)->where('sku', 'MKN-002')->first();
+        $americano = Product::where('business_id', $business->id)->where('sku', 'MNM-002')->first();
+        $croissant = Product::where('business_id', $business->id)->where('sku', 'MKN-001')->first();
+        $kentang = Product::where('business_id', $business->id)->where('sku', 'SNK-001')->first();
 
         if ($kopi && $nasi && $admin) {
             $this->seedTransaction(
@@ -207,6 +211,7 @@ class PosSampleSeeder extends Seeder
                     ['product' => $kopi, 'quantity' => 2],
                     ['product' => $nasi, 'quantity' => 1],
                 ],
+                now()->subDays(6)->setTime(9, 15),
             );
 
             $this->seedTransaction(
@@ -218,8 +223,84 @@ class PosSampleSeeder extends Seeder
                 [
                     ['product' => $kopi, 'quantity' => 1],
                 ],
+                now()->subDays(3)->setTime(14, 30),
                 'completed',
             );
+
+            $sales = [
+                [
+                    'branch' => $branch,
+                    'payment_method' => 'transfer',
+                    'items' => [['product' => $americano, 'quantity' => 2]],
+                    'status' => 'completed',
+                    'days_ago' => 1,
+                    'time' => [10, 20],
+                ],
+                [
+                    'branch' => $secondBranch,
+                    'payment_method' => 'debit',
+                    'items' => [['product' => $kopi, 'quantity' => 1], ['product' => $croissant, 'quantity' => 1]],
+                    'status' => 'completed',
+                    'days_ago' => 2,
+                    'time' => [11, 45],
+                ],
+                [
+                    'branch' => $branch,
+                    'payment_method' => 'cash',
+                    'items' => [['product' => $nasi, 'quantity' => 1], ['product' => $kentang, 'quantity' => 1]],
+                    'status' => 'completed',
+                    'days_ago' => 4,
+                    'time' => [12, 10],
+                ],
+                [
+                    'branch' => $secondBranch,
+                    'payment_method' => 'qris',
+                    'items' => [['product' => $kopi, 'quantity' => 2], ['product' => $americano, 'quantity' => 1]],
+                    'status' => 'completed',
+                    'days_ago' => 7,
+                    'time' => [15, 5],
+                ],
+                [
+                    'branch' => $branch,
+                    'payment_method' => 'cash',
+                    'items' => [['product' => $croissant, 'quantity' => 1]],
+                    'status' => 'cancelled',
+                    'days_ago' => 9,
+                    'time' => [16, 25],
+                ],
+                [
+                    'branch' => $secondBranch,
+                    'payment_method' => 'transfer',
+                    'items' => [['product' => $nasi, 'quantity' => 1], ['product' => $kentang, 'quantity' => 2]],
+                    'status' => 'completed',
+                    'days_ago' => 12,
+                    'time' => [13, 35],
+                ],
+            ];
+
+            foreach ($sales as $index => $sale) {
+                $items = array_values(array_filter(
+                    $sale['items'],
+                    fn (array $item): bool => $item['product'] !== null,
+                ));
+
+                if ($items === []) {
+                    continue;
+                }
+
+                [$hour, $minute] = $sale['time'];
+
+                $this->seedTransaction(
+                    sprintf('INV-KK-DEMO-%03d', $index + 1),
+                    $admin,
+                    $sale['branch'],
+                    $customer,
+                    $sale['payment_method'],
+                    $items,
+                    now()->subDays($sale['days_ago'])->setTime($hour, $minute),
+                    $sale['status'],
+                );
+            }
         }
     }
 
@@ -416,26 +497,87 @@ class PosSampleSeeder extends Seeder
             return;
         }
 
-        $startAt = now()->addDay()->setTime(10, 0);
-
-        ServiceBooking::updateOrCreate(
+        $bookingExamples = [
             [
-                'business_id' => $business->id,
-                'branch_id' => $branch->id,
-                'service_id' => $service->id,
+                'service_code' => 'SRV-001',
+                'status' => 'pending',
+                'days_from_now' => 3,
+                'hour' => 9,
+                'down_payment_rate' => 0,
+                'notes' => 'Contoh booking menunggu konfirmasi dari PosSampleSeeder.',
+            ],
+            [
+                'service_code' => 'SRV-002',
+                'status' => 'confirmed',
+                'days_from_now' => 1,
+                'hour' => 10,
+                'down_payment_rate' => 0.3,
                 'notes' => 'Contoh booking dari PosSampleSeeder.',
             ],
             [
-                'customer_id' => $customer->id,
-                'user_id' => $owner->id,
-                'transaction_id' => null,
-                'start_at' => $startAt,
-                'end_at' => $startAt->copy()->addMinutes($service->duration_minutes),
-                'price' => $service->price,
-                'down_payment' => $service->price * 0.3,
-                'status' => 'confirmed',
+                'service_code' => 'SRV-003',
+                'status' => 'in_progress',
+                'days_from_now' => 0,
+                'hour' => now()->hour,
+                'down_payment_rate' => 0.3,
+                'notes' => 'Contoh booking sedang berlangsung dari PosSampleSeeder.',
             ],
-        );
+            [
+                'service_code' => 'SRV-004',
+                'status' => 'completed',
+                'days_from_now' => -2,
+                'hour' => 12,
+                'down_payment_rate' => 1,
+                'notes' => 'Contoh booking selesai dari PosSampleSeeder.',
+            ],
+            [
+                'service_code' => 'SRV-001',
+                'status' => 'cancelled',
+                'days_from_now' => -4,
+                'hour' => 15,
+                'down_payment_rate' => 0,
+                'notes' => 'Contoh booking dibatalkan dari PosSampleSeeder.',
+            ],
+        ];
+
+        foreach ($bookingExamples as $bookingExample) {
+            $bookingService = Service::where('business_id', $business->id)
+                ->where('code', $bookingExample['service_code'])
+                ->first();
+
+            if (! $bookingService) {
+                continue;
+            }
+
+            $startAt = now()
+                ->addDays($bookingExample['days_from_now'])
+                ->setTime($bookingExample['hour'], 0);
+            $createdAt = $startAt->copy()->subDays(7);
+
+            $booking = ServiceBooking::updateOrCreate(
+                [
+                    'business_id' => $business->id,
+                    'branch_id' => $branch->id,
+                    'service_id' => $bookingService->id,
+                    'notes' => $bookingExample['notes'],
+                ],
+                [
+                    'customer_id' => $customer->id,
+                    'user_id' => $owner->id,
+                    'transaction_id' => null,
+                    'start_at' => $startAt,
+                    'end_at' => $startAt->copy()->addMinutes($bookingService->duration_minutes),
+                    'price' => $bookingService->price,
+                    'down_payment' => $bookingService->price * $bookingExample['down_payment_rate'],
+                    'status' => $bookingExample['status'],
+                ],
+            );
+
+            $booking->forceFill([
+                'created_at' => $createdAt,
+                'updated_at' => $createdAt,
+            ])->save();
+        }
     }
 
     /**
@@ -450,11 +592,15 @@ class PosSampleSeeder extends Seeder
         ?Customer $customer,
         string $paymentMethod,
         array $items,
+        Carbon $createdAt,
         string $status = 'completed',
     ): void {
         $subtotal = collect($items)->sum(
             fn (array $item): float => (float) $item['product']->price * $item['quantity'],
         );
+        $taxRate = (float) $branch->business->tax_rate;
+        $tax = $subtotal * ($taxRate / 100);
+        $total = $subtotal + $tax;
 
         $transaction = $this->updateOrCreateAndRestore(
             Transaction::class,
@@ -466,14 +612,18 @@ class PosSampleSeeder extends Seeder
                 'payment_method' => $paymentMethod,
                 'subtotal' => $subtotal,
                 'discount' => 0,
-                'tax' => 0,
-                'total' => $subtotal,
-                'paid_amount' => $subtotal,
+                'tax' => $tax,
+                'total' => $total,
+                'paid_amount' => $status === 'completed' ? $total : 0,
                 'change_amount' => 0,
                 'status' => $status,
                 'notes' => 'Data contoh dari PosSampleSeeder.',
             ],
         );
+        $transaction->forceFill([
+            'created_at' => $createdAt,
+            'updated_at' => $createdAt,
+        ])->save();
 
         $transaction->items()->delete();
 
@@ -481,7 +631,7 @@ class PosSampleSeeder extends Seeder
             $product = $item['product'];
             $quantity = $item['quantity'];
 
-            $transaction->items()->create([
+            $transactionItem = $transaction->items()->create([
                 'product_id' => $product->id,
                 'product_name' => $product->name,
                 'sku' => $product->sku,
@@ -489,6 +639,10 @@ class PosSampleSeeder extends Seeder
                 'quantity' => $quantity,
                 'subtotal' => (float) $product->price * $quantity,
             ]);
+            $transactionItem->forceFill([
+                'created_at' => $createdAt,
+                'updated_at' => $createdAt,
+            ])->save();
         }
 
         $this->seedPaymentDetail(
@@ -496,6 +650,7 @@ class PosSampleSeeder extends Seeder
             $invoiceNumber,
             $paymentMethod,
             $status,
+            $createdAt,
         );
     }
 
@@ -504,6 +659,7 @@ class PosSampleSeeder extends Seeder
         string $invoiceNumber,
         string $paymentMethod,
         string $status,
+        Carbon $createdAt,
     ): void {
         $isCompleted = $status === 'completed';
         $gateway = $paymentMethod === 'qris' ? 'midtrans' : $paymentMethod;
@@ -511,7 +667,7 @@ class PosSampleSeeder extends Seeder
             ? 'MIDTRANS-'.$invoiceNumber
             : strtoupper($gateway).'-'.$invoiceNumber;
 
-        $this->updateOrCreateAndRestore(
+        $paymentDetail = $this->updateOrCreateAndRestore(
             TransactionPaymentDetail::class,
             [
                 'gateway' => $gateway,
@@ -532,8 +688,8 @@ class PosSampleSeeder extends Seeder
                 'fraud_status' => $gateway === 'midtrans'
                     ? ($isCompleted ? 'accept' : 'pending')
                     : null,
-                'settled_at' => $isCompleted ? now() : null,
-                'expires_at' => $gateway === 'midtrans' ? now()->addHour() : null,
+                'settled_at' => $isCompleted ? $createdAt : null,
+                'expires_at' => $gateway === 'midtrans' ? $createdAt->copy()->addHour() : null,
                 'raw_payload' => [
                     'invoice_number' => $invoiceNumber,
                     'gateway' => $gateway,
@@ -541,6 +697,10 @@ class PosSampleSeeder extends Seeder
                 ],
             ],
         );
+        $paymentDetail->forceFill([
+            'created_at' => $createdAt,
+            'updated_at' => $createdAt,
+        ])->save();
     }
 
     /**
