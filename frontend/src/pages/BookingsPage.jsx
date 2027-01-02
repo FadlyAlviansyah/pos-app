@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
     useMutation,
     useQuery,
@@ -117,7 +118,6 @@ function calculateEndAt(startAt, durationMinutes, sessions) {
     const totalMinutes = Number(durationMinutes) * Number(sessions);
     date.setMinutes(date.getMinutes() + totalMinutes);
 
-    // Format kembali ke YYYY-MM-DDTHH:mm (waktu lokal untuk input datetime-local)
     const pad = (n) => String(n).padStart(2, '0');
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
@@ -143,6 +143,165 @@ function loadSnapScript(url, clientKey) {
         script.onerror = () => reject(new Error('Gagal memuat Midtrans Snap.'));
         document.head.appendChild(script);
     });
+}
+
+function RowMenu({
+    row,
+    onPayDp,
+    onUpdateStatus,
+    onEdit,
+    onCancel,
+    cancelDisabled,
+}) {
+    const [open, setOpen] = useState(false);
+    const [coords, setCoords] = useState({ top: 0, left: 0 });
+    const buttonRef = useRef(null);
+    const menuRef = useRef(null);
+
+    const status = String(row.status).toLowerCase();
+    const canPayDp = status === 'pending';
+    const canUpdateStatus = !['pending', 'completed', 'cancelled'].includes(status);
+    const canEdit = ['pending', 'confirmed'].includes(status);
+    const canCancel = ['pending', 'confirmed'].includes(status);
+
+    const actionCount = [canPayDp, canUpdateStatus, canEdit, canCancel].filter(Boolean).length;
+
+    function toggleMenu(event) {
+        event.stopPropagation();
+        if (open) {
+            setOpen(false);
+            return;
+        }
+        const rect = buttonRef.current?.getBoundingClientRect();
+        if (rect) {
+            const menuWidth = 152;
+            const spaceBelow = window.innerHeight - rect.bottom;
+            const estimatedHeight = actionCount * 36 + 8;
+            const top = spaceBelow < estimatedHeight
+                ? rect.top - estimatedHeight - 4
+                : rect.bottom + 4;
+            const left = Math.max(8, rect.right - menuWidth);
+            setCoords({ top, left });
+        }
+        setOpen(true);
+    }
+
+    useEffect(() => {
+        if (!open) return undefined;
+
+        function handleClickOutside(event) {
+            if (
+                menuRef.current?.contains(event.target)
+                || buttonRef.current?.contains(event.target)
+            ) {
+                return;
+            }
+            setOpen(false);
+        }
+
+        function handleClose() {
+            setOpen(false);
+        }
+
+        function handleKeyDown(event) {
+            if (event.key === 'Escape') setOpen(false);
+        }
+
+        document.addEventListener('mousedown', handleClickOutside);
+        document.addEventListener('keydown', handleKeyDown);
+        window.addEventListener('scroll', handleClose, true);
+        window.addEventListener('resize', handleClose);
+
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            document.removeEventListener('keydown', handleKeyDown);
+            window.removeEventListener('scroll', handleClose, true);
+            window.removeEventListener('resize', handleClose);
+        };
+    }, [open]);
+
+    if (actionCount === 0) return null;
+
+    return (
+        <div className="relative flex justify-end">
+            <button
+                ref={buttonRef}
+                type="button"
+                onClick={toggleMenu}
+                aria-label="Menu aksi"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+            >
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <circle cx="12" cy="5" r="2" />
+                    <circle cx="12" cy="12" r="2" />
+                    <circle cx="12" cy="19" r="2" />
+                </svg>
+            </button>
+
+            {open && createPortal(
+                <div
+                    ref={menuRef}
+                    style={{ position: 'fixed', top: coords.top, left: coords.left, width: '152px', zIndex: 60 }}
+                    className="overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+                >
+                    {canPayDp && (
+                        <button
+                            type="button"
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                setOpen(false);
+                                onPayDp(row);
+                            }}
+                            className="flex w-full cursor-pointer items-center px-3 py-2 text-left text-xs font-medium text-emerald-700 transition hover:bg-emerald-50"
+                        >
+                            Bayar DP
+                        </button>
+                    )}
+                    {canUpdateStatus && (
+                        <button
+                            type="button"
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                setOpen(false);
+                                onUpdateStatus(row);
+                            }}
+                            className="flex w-full cursor-pointer items-center px-3 py-2 text-left text-xs font-medium text-amber-700 transition hover:bg-amber-50"
+                        >
+                            Status
+                        </button>
+                    )}
+                    {canEdit && (
+                        <button
+                            type="button"
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                setOpen(false);
+                                onEdit(row);
+                            }}
+                            className="flex w-full cursor-pointer items-center px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-indigo-50 hover:text-indigo-700"
+                        >
+                            Edit
+                        </button>
+                    )}
+                    {canCancel && (
+                        <button
+                            type="button"
+                            disabled={cancelDisabled}
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                setOpen(false);
+                                onCancel(row);
+                            }}
+                            className="flex w-full cursor-pointer items-center px-3 py-2 text-left text-xs font-medium text-rose-600 transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
+                        >
+                            Batal
+                        </button>
+                    )}
+                </div>,
+                document.body,
+            )}
+        </div>
+    );
 }
 
 const INITIAL_FORM = {
@@ -183,6 +342,17 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
     const [nextStatus, setNextStatus] = useState('');
     const [statusError, setStatusError] = useState('');
     const minDownPayment = Math.ceil(Number(form.price || 0) * 0.3);
+
+    const isAnyModalOpen = modalOpen || Boolean(dpBooking) || Boolean(statusBooking);
+
+    useEffect(() => {
+        if (!isAnyModalOpen) return undefined;
+        const originalOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = originalOverflow;
+        };
+    }, [isAnyModalOpen]);
 
     // Data utama booking
     const {
@@ -250,7 +420,7 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
             label: `${service.name} (${service.duration_minutes} menit/sesi)`,
         }))
     ), [services]);
-    
+
     const selectedServiceOption = useMemo(() => (
         serviceOptions.find((option) => String(option.value) === String(form.service_id)) || null
     ), [serviceOptions, form.service_id]);
@@ -292,7 +462,7 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
         onSuccess: async () => {
             await queryClient.invalidateQueries({ queryKey: ['service-bookings'] });
             toast.success('Booking berhasil disimpan.');
-            setModalOpen(false);
+            closeModal();
         },
     });
 
@@ -477,10 +647,19 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
         setModalOpen(true);
     }
 
+    function closeModal() {
+        setModalOpen(false);
+        setEditing(null);
+        setError('');
+        setCreatingCustomer(false);
+        setNewCustomer({ name: '', phone: '' });
+        setForm(INITIAL_FORM);
+    }
+
     function handleChange(key, value) {
         setForm((current) => {
             const updated = { ...current, [key]: value };
-    
+
             if (key === 'is_dp') {
                 if (value) {
                     const minDp = Math.ceil(Number(current.price || 0) * 0.3);
@@ -498,18 +677,17 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
             if (['service_id', 'sessions', 'start_at'].includes(key)) {
                 const service = services.find((item) => String(item.id) === String(updated.service_id));
                 const sessionCount = Math.max(1, Number(updated.sessions) || 1);
-    
+
                 if (service) {
                     if (key === 'service_id' || key === 'sessions') {
                         const totalPrice = Number(service.price || 0) * sessionCount;
                         updated.price = totalPrice;
-    
-                        // Update DP otomatis jika checkbox sudah dicentang
+
                         if (updated.is_dp) {
                             updated.down_payment = Math.ceil(totalPrice * 0.3);
                         }
                     }
-    
+
                     if (updated.start_at && service.duration_minutes) {
                         updated.end_at = calculateEndAt(
                             updated.start_at,
@@ -519,7 +697,7 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
                     }
                 }
             }
-    
+
             return updated;
         });
     }
@@ -527,10 +705,10 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
     async function handleSave(event) {
         event.preventDefault();
         setError('');
-    
+
         const priceInt = form.price !== '' && form.price !== null ? Number(form.price) : 0;
         const dpInt = form.is_dp && form.down_payment !== '' ? Number(form.down_payment) : 0;
-    
+
         if (form.is_dp) {
             if (dpInt < minDownPayment) {
                 setError(`Uang muka minimal 30% (${formatRupiah(minDownPayment)}).`);
@@ -541,22 +719,22 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
                 return;
             }
         }
-    
+
         const payload = {
             customer_id: form.customer_id || null,
             service_id: Number(form.service_id),
             start_at: form.start_at,
             end_at: form.end_at,
             price: priceInt,
-            down_payment: dpInt, // dikirim sebagai integer murni
+            down_payment: dpInt,
             status: form.status,
             notes: form.notes || null,
         };
-    
+
         if (['owner', 'manager', 'staff'].includes(user?.role)) {
             payload.business_id = user.business_id;
         }
-    
+
         if (isBranchStaff) {
             payload.branch_id = user.branch_id;
             payload.user_id = form.user_id ? Number(form.user_id) : null;
@@ -564,7 +742,7 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
             payload.branch_id = form.branch_id ? Number(form.branch_id) : null;
             payload.user_id = form.user_id ? Number(form.user_id) : null;
         }
-    
+
         try {
             await saveMutation.mutateAsync({ editingRow: editing, payload });
         } catch (requestError) {
@@ -640,7 +818,7 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
                     </div>
                     <div className="sm:col-span-2">
                         <p className="text-xs font-medium text-slate-500">Catatan</p>
-                        <p className="mt-0.5 text-slate-800 whitespace-pre-wrap">{data.notes || '-'}</p>
+                        <p className="mt-0.5 whitespace-pre-wrap text-slate-800">{data.notes || '-'}</p>
                     </div>
                 </div>
             </div>
@@ -675,48 +853,20 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
             cell: (row) => renderStatusBadge(row.status),
         },
         {
+            name: '',
             button: true,
-            width: '200px',
+            allowOverflow: true,
+            ignoreRowClick: true,
+            width: '80px',
             cell: (row) => (
-                <div className="flex justify-end gap-3 whitespace-nowrap">
-                    {String(row.status).toLowerCase() === 'pending' && (
-                        <button
-                            type="button"
-                            onClick={() => openDpModal(row)}
-                            className="text-xs font-medium text-emerald-600 cursor-pointer transition hover:text-emerald-800"
-                        >
-                            Bayar DP
-                        </button>
-                    )}
-                    {!['pending', 'completed', 'cancelled'].includes(String(row.status).toLowerCase()) && (
-                        <button
-                            type="button"
-                            onClick={() => openStatusModal(row)}
-                            className="text-xs font-medium text-amber-600 cursor-pointer transition hover:text-amber-800"
-                        >
-                            Status
-                        </button>
-                    )}
-                    {['pending', 'confirmed'].includes(String(row.status).toLowerCase()) && (
-                        <button
-                            type="button"
-                            onClick={() => openModal(row)}
-                            className="text-xs font-medium text-indigo-600 cursor-pointer transition hover:text-indigo-800"
-                        >
-                            Edit
-                        </button>
-                    )}
-                    {['pending', 'confirmed'].includes(String(row.status).toLowerCase()) && (
-                        <button
-                            type="button"
-                            onClick={() => handleCancel(row)}
-                            disabled={updateStatusMutation.isPending}
-                            className="text-xs font-medium text-rose-600 cursor-pointer transition hover:text-rose-800 disabled:opacity-50"
-                        >
-                            Batal
-                        </button>
-                    )}
-                </div>
+                <RowMenu
+                    row={row}
+                    onPayDp={openDpModal}
+                    onUpdateStatus={openStatusModal}
+                    onEdit={openModal}
+                    onCancel={handleCancel}
+                    cancelDisabled={updateStatusMutation.isPending}
+                />
             ),
         },
     ];
@@ -756,7 +906,7 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
                     <button
                         type="button"
                         onClick={() => openModal()}
-                        className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-indigo-700"
+                        className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-700"
                     >
                         <PlusIcon className="h-4 w-4" />
                         Tambah Booking
@@ -764,9 +914,9 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
                 </div>
             </div>
 
-            {(error || queryError) && (
+            {((error && !isAnyModalOpen) || queryError) && (
                 <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-                    {error || queryError?.response?.data?.message || 'Gagal memuat data booking.'}
+                    {(!isAnyModalOpen && error) || queryError?.response?.data?.message || 'Gagal memuat data booking.'}
                 </div>
             )}
 
@@ -798,7 +948,7 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
                                 setSearch('');
                                 setStatusFilter('');
                             }}
-                            className="text-xs font-medium text-indigo-600 hover:text-indigo-800"
+                            className="cursor-pointer text-xs font-medium text-indigo-600 hover:text-indigo-800"
                         >
                             Reset filter
                         </button>
@@ -831,14 +981,14 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
             </div>
 
             {dpBooking && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
-                    <form onSubmit={handlePayDp} className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+                <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4">
+                    <form onSubmit={handlePayDp} className="my-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
                         <h3 className="text-lg font-semibold text-slate-900">Bayar DP Booking</h3>
                         <p className="mt-1 text-sm text-slate-500">
                             {dpBooking.customer?.name || '-'} — {dpBooking.service?.name || '-'}
                         </p>
 
-                        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm space-y-1">
+                        <div className="mt-4 space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
                             <div className="flex justify-between">
                                 <span className="text-slate-500">Total Harga</span>
                                 <span className="font-medium text-slate-900">{formatRupiah(dpBooking.price)}</span>
@@ -883,14 +1033,14 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
                                     setDpBooking(null);
                                     setDpError('');
                                 }}
-                                className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 transition cursor-pointer hover:bg-slate-100"
+                                className="cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 transition hover:bg-slate-100"
                             >
                                 Batal
                             </button>
                             <button
                                 type="submit"
                                 disabled={payDpMutation.isPending}
-                                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-emerald-700 disabled:opacity-60"
+                                className="cursor-pointer rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-emerald-700 disabled:opacity-60"
                             >
                                 {payDpMutation.isPending ? 'Menyimpan...' : 'Bayar DP'}
                             </button>
@@ -900,8 +1050,8 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
             )}
 
             {statusBooking && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
-                    <form onSubmit={handleUpdateStatus} className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+                <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4">
+                    <form onSubmit={handleUpdateStatus} className="my-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
                         <h3 className="text-lg font-semibold text-slate-900">Update Status Booking</h3>
                         <p className="mt-1 text-sm text-slate-500">
                             {statusBooking.customer?.name || '-'} — {statusBooking.service?.name || '-'}
@@ -953,14 +1103,14 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
                                     setStatusBooking(null);
                                     setStatusError('');
                                 }}
-                                className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 transition cursor-pointer hover:bg-slate-100"
+                                className="cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 transition hover:bg-slate-100"
                             >
                                 Batal
                             </button>
                             <button
                                 type="submit"
                                 disabled={updateStatusMutation.isPending}
-                                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-indigo-700 disabled:opacity-60"
+                                className="cursor-pointer rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-60"
                             >
                                 {updateStatusMutation.isPending ? 'Menyimpan...' : 'Simpan Status'}
                             </button>
@@ -970,8 +1120,8 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
             )}
 
             {modalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
-                    <form onSubmit={handleSave} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
+                <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4">
+                    <form onSubmit={handleSave} className="my-auto max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
                         <h3 className="text-lg font-semibold text-slate-900">
                             {editing ? 'Edit Booking' : 'Tambah Booking'}
                         </h3>
@@ -1027,7 +1177,7 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
                                 />
 
                                 {creatingCustomer && (
-                                    <div className="mt-2 rounded-lg border border-indigo-200 bg-indigo-50/50 p-3 space-y-2">
+                                    <div className="mt-2 space-y-2 rounded-lg border border-indigo-200 bg-indigo-50/50 p-3">
                                         <p className="text-xs font-medium text-indigo-800">
                                             Pelanggan Baru (wajib isi nomor telepon)
                                         </p>
@@ -1089,7 +1239,7 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
                                     className="text-sm"
                                 />
                             </div>
-                            
+
                             <label className="sm:col-span-2">
                                 <span className="mb-1 block text-xs font-medium text-slate-600">
                                     Durasi (sesi)<span className="ml-1 text-red-600">*</span>
@@ -1149,7 +1299,7 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
                                 />
                             </label>
 
-                            <label className='sm:col-span-2'>
+                            <label className="sm:col-span-2">
                                 <span className="mb-1 block text-xs font-medium text-slate-600">
                                     Total
                                 </span>
@@ -1164,7 +1314,7 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
                                 />
                             </label>
 
-                            <label className="sm:col-span-2 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 cursor-pointer">
+                            <label className="sm:col-span-2 flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
                                 <input
                                     type="checkbox"
                                     checked={Boolean(form.is_dp)}
@@ -1206,7 +1356,7 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
                                 </label>
                             )}
 
-                            <label className='sm:col-span-2'>
+                            <label className="sm:col-span-2">
                                 <span className="mb-1 block text-xs font-medium text-slate-600">
                                     Status<span className="ml-1 text-red-600">*</span>
                                 </span>
@@ -1238,15 +1388,15 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
                         <div className="mt-6 flex justify-end gap-3">
                             <button
                                 type="button"
-                                onClick={() => setModalOpen(false)}
-                                className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 transition cursor-pointer hover:bg-slate-100"
+                                onClick={closeModal}
+                                className="cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 transition hover:bg-slate-100"
                             >
                                 Batal
                             </button>
                             <button
                                 type="submit"
                                 disabled={saveMutation.isPending}
-                                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-indigo-700 disabled:opacity-60"
+                                className="cursor-pointer rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-60"
                             >
                                 {saveMutation.isPending ? 'Menyimpan...' : 'Simpan'}
                             </button>

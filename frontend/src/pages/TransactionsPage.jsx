@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import DataTable from 'react-data-table-component';
@@ -211,6 +212,88 @@ function TransactionExpandedRow({ data }) {
     );
 }
 
+function RowMenu({ row, onReceipt }) {
+    const [open, setOpen] = useState(false);
+    const [pos, setPos] = useState({ top: 0, left: 0 });
+    const btnRef = useRef(null);
+    const menuRef = useRef(null);
+
+    const toggleMenu = (e) => {
+        e.stopPropagation();
+        if (!open && btnRef.current) {
+            const rect = btnRef.current.getBoundingClientRect();
+            const menuWidth = 144; // w-36
+            setPos({
+                top: rect.bottom + 4,
+                left: Math.max(8, rect.right - menuWidth),
+            });
+        }
+        setOpen((o) => !o);
+    };
+
+    useEffect(() => {
+        if (!open) return;
+        const handleClickOutside = (e) => {
+            if (
+                btnRef.current && !btnRef.current.contains(e.target) &&
+                menuRef.current && !menuRef.current.contains(e.target)
+            ) {
+                setOpen(false);
+            }
+        };
+        const handleClose = () => setOpen(false);
+
+        document.addEventListener('mousedown', handleClickOutside);
+        window.addEventListener('scroll', handleClose, true);
+        window.addEventListener('resize', handleClose);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            window.removeEventListener('scroll', handleClose, true);
+            window.removeEventListener('resize', handleClose);
+        };
+    }, [open]);
+
+    return (
+        <>
+            <button
+                ref={btnRef}
+                type="button"
+                onClick={toggleMenu}
+                className="cursor-pointer rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                aria-label="Row actions"
+            >
+                <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                    <circle cx="8" cy="3" r="1.5" />
+                    <circle cx="8" cy="8" r="1.5" />
+                    <circle cx="8" cy="13" r="1.5" />
+                </svg>
+            </button>
+
+            {open &&
+                createPortal(
+                    <div
+                        ref={menuRef}
+                        style={{ top: pos.top, left: pos.left }}
+                        className="fixed z-9999 w-36 rounded-lg border border-slate-200 bg-white py-1 text-sm shadow-lg"
+                    >
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setOpen(false);
+                                onReceipt(row);
+                            }}
+                            className="w-full cursor-pointer px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50"
+                        >
+                            Struk
+                        </button>
+                    </div>,
+                    document.body,
+                )}
+        </>
+    );
+}
+
 export default function TransactionsPage({
     title = 'Transaksi',
     subtitle = 'Riwayat transaksi produk, DP booking, dan pelunasan layanan',
@@ -384,17 +467,12 @@ export default function TransactionsPage({
         },
         {
             button: true,
-            width: '170px',
+            width: '80px',
             cell: (row) => (
-                <div className="flex justify-end gap-3 whitespace-nowrap">
-                    <button
-                        type="button"
-                        onClick={() => navigate(`/transactions/${row.id}/receipt`, { state: { from: '/transactions' } })}
-                        className="text-xs font-medium text-emerald-600 transition cursor-pointer hover:text-emerald-800"
-                    >
-                        Struk
-                    </button>
-                </div>
+                <RowMenu
+                    row={row}
+                    onReceipt={(r) => navigate(`/transactions/${r.id}/receipt`, { state: { from: '/transactions' } })}
+                />
             ),
         },
     ];

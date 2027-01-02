@@ -25,7 +25,7 @@ export const CATALOG_TABS = [
     },
     {
         id: 'categories',
-        path: '/categorie',
+        path: '/category',
         label: 'Kategori',
         subtitle: 'Kelompokkan produk agar mudah dicari saat transaksi kasir.',
         icon: TagIcon,
@@ -41,7 +41,7 @@ export const CATALOG_TABS = [
     },
     {
         id: 'inventory',
-        path: '/inventory',
+        path: '/stock',
         label: 'Stok',
         subtitle: 'Pantau stok menipis, barang masuk, dan penyesuaian stok.',
         icon: BoxesIcon,
@@ -127,13 +127,13 @@ export const PRIMARY_NAV_ITEMS = [
         icon: UsersIcon,
         roles: ['owner', 'manager'],
     },
-    {
-        id: 'reports',
-        path: '/report',
-        label: 'Laporan',
-        icon: ChartBarIcon,
-        roles: ['owner', 'manager'],
-    },
+    // {
+    //     id: 'reports',
+    //     path: '/report',
+    //     label: 'Laporan',
+    //     icon: ChartBarIcon,
+    //     roles: ['owner', 'manager'],
+    // },
     {
         id: 'settings-group',
         path: '/setting',

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import DataTable from 'react-data-table-component';
 import {
@@ -70,6 +71,125 @@ function getMovementLabel(row) {
     return Number(row.quantity) >= 0 ? MOVEMENT_LABELS.in : MOVEMENT_LABELS.out;
 }
 
+function RowMenu({ row, onAdd, onSubtract, onSet }) {
+    const [open, setOpen] = useState(false);
+    const [coords, setCoords] = useState({ top: 0, left: 0 });
+    const buttonRef = useRef(null);
+    const menuRef = useRef(null);
+
+    function toggleMenu(event) {
+        event.stopPropagation();
+        if (open) {
+            setOpen(false);
+            return;
+        }
+        const rect = buttonRef.current?.getBoundingClientRect();
+        if (rect) {
+            const menuWidth = 160;
+            const spaceBelow = window.innerHeight - rect.bottom;
+            const estimatedHeight = 120;
+            const top = spaceBelow < estimatedHeight
+                ? rect.top - estimatedHeight - 4
+                : rect.bottom + 4;
+            const left = Math.max(8, rect.right - menuWidth);
+            setCoords({ top, left });
+        }
+        setOpen(true);
+    }
+
+    useEffect(() => {
+        if (!open) return undefined;
+
+        function handleClickOutside(event) {
+            if (
+                menuRef.current?.contains(event.target)
+                || buttonRef.current?.contains(event.target)
+            ) {
+                return;
+            }
+            setOpen(false);
+        }
+
+        function handleClose() {
+            setOpen(false);
+        }
+
+        function handleKeyDown(event) {
+            if (event.key === 'Escape') setOpen(false);
+        }
+
+        document.addEventListener('mousedown', handleClickOutside);
+        document.addEventListener('keydown', handleKeyDown);
+        window.addEventListener('scroll', handleClose, true);
+        window.addEventListener('resize', handleClose);
+
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            document.removeEventListener('keydown', handleKeyDown);
+            window.removeEventListener('scroll', handleClose, true);
+            window.removeEventListener('resize', handleClose);
+        };
+    }, [open]);
+
+    return (
+        <div className="relative flex justify-end">
+            <button
+                ref={buttonRef}
+                type="button"
+                onClick={toggleMenu}
+                aria-label="Menu aksi"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+            >
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <circle cx="12" cy="5" r="2" />
+                    <circle cx="12" cy="12" r="2" />
+                    <circle cx="12" cy="19" r="2" />
+                </svg>
+            </button>
+
+            {open && createPortal(
+                <div
+                    ref={menuRef}
+                    style={{ position: 'fixed', top: coords.top, left: coords.left, width: '160px', zIndex: 60 }}
+                    className="overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+                >
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setOpen(false);
+                            onAdd(row);
+                        }}
+                        className="flex w-full cursor-pointer items-center px-3 py-2 text-left text-xs font-medium text-emerald-700 transition hover:bg-emerald-50"
+                    >
+                        + Tambah Stok
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setOpen(false);
+                            onSubtract(row);
+                        }}
+                        className="flex w-full cursor-pointer items-center px-3 py-2 text-left text-xs font-medium text-rose-700 transition hover:bg-rose-50"
+                    >
+                        − Kurangi Stok
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setOpen(false);
+                            onSet(row);
+                        }}
+                        className="flex w-full cursor-pointer items-center px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100"
+                    >
+                        Set Stok Akhir
+                    </button>
+                </div>,
+                document.body,
+            )}
+        </div>
+    );
+}
+
 export default function InventoryPage({ title, subtitle, icon: Icon }) {
     const { user } = useAuth();
     const queryClient = useQueryClient();
@@ -93,6 +213,15 @@ export default function InventoryPage({ title, subtitle, icon: Icon }) {
         min_stock: '',
         notes: '',
     });
+
+    useEffect(() => {
+        if (!modalOpen) return undefined;
+        const originalOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = originalOverflow;
+        };
+    }, [modalOpen]);
 
     const { data: branches = [] } = useQuery({
         queryKey: ['api-options', '/branches'],
@@ -321,49 +450,34 @@ export default function InventoryPage({ title, subtitle, icon: Icon }) {
             width: '110px',
         },
         ...(canManageStock ? [{
-            name: 'Aksi',
+            name: '',
             button: true,
-            width: '230px',
+            allowOverflow: true,
+            ignoreRowClick: true,
+            width: '80px',
             cell: (row) => (
-                <div className="flex items-center gap-1.5">
-                    <button
-                        type="button"
-                        onClick={() => openAdjustModal({
-                            branch_id: row.branch_id,
-                            product_id: row.product_id,
-                            type: 'in',
-                            min_stock: row.min_stock,
-                        })}
-                        className="cursor-pointer rounded-md bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100"
-                    >
-                        + Tambah
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => openAdjustModal({
-                            branch_id: row.branch_id,
-                            product_id: row.product_id,
-                            type: 'out',
-                            min_stock: row.min_stock,
-                        })}
-                        className="cursor-pointer rounded-md bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 transition hover:bg-rose-100"
-                    >
-                        − Kurangi
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => openAdjustModal({
-                            branch_id: row.branch_id,
-                            product_id: row.product_id,
-                            type: 'adjustment',
-                            stock: row.stock,
-                            min_stock: row.min_stock,
-                        })}
-                        className="cursor-pointer rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-200"
-                    >
-                        Set
-                    </button>
-                </div>
+                <RowMenu
+                    row={row}
+                    onAdd={(item) => openAdjustModal({
+                        branch_id: item.branch_id,
+                        product_id: item.product_id,
+                        type: 'in',
+                        min_stock: item.min_stock,
+                    })}
+                    onSubtract={(item) => openAdjustModal({
+                        branch_id: item.branch_id,
+                        product_id: item.product_id,
+                        type: 'out',
+                        min_stock: item.min_stock,
+                    })}
+                    onSet={(item) => openAdjustModal({
+                        branch_id: item.branch_id,
+                        product_id: item.product_id,
+                        type: 'adjustment',
+                        stock: item.stock,
+                        min_stock: item.min_stock,
+                    })}
+                />
             ),
         }] : []),
     ];
@@ -609,8 +723,8 @@ export default function InventoryPage({ title, subtitle, icon: Icon }) {
             </div>
 
             {modalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
-                    <form onSubmit={handleSubmit} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
+                <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4">
+                    <form onSubmit={handleSubmit} className="my-auto max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
                         <h3 className="text-lg font-semibold text-slate-900">Atur Stok Cabang</h3>
                         <p className="mt-1 text-xs text-slate-500">
                             Tambah, kurangi, atau tetapkan stok akhir produk untuk cabang yang dipilih.
