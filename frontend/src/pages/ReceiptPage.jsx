@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { PageLoader } from '../components/Loading';
 import api from '../lib/api';
 
@@ -26,6 +26,8 @@ const PAYMENT_LABELS = {
 export default function ReceiptPage() {
     const { transactionId } = useParams();
     const navigate = useNavigate();
+    const location = useLocation();
+    const backPath = location.state?.from || '/pos';
     const [transaction, setTransaction] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -84,7 +86,7 @@ export default function ReceiptPage() {
         return (
             <div className="mx-auto max-w-md p-8 text-center">
                 <p className="mb-4 text-sm text-red-600">{error}</p>
-                <button type="button" onClick={() => navigate('/pos')} className="rounded-lg border px-4 py-2 text-sm">
+                <button type="button" onClick={() => navigate(backPath)} className="rounded-lg border px-4 py-2 text-sm">
                     Kembali
                 </button>
             </div>
@@ -231,7 +233,7 @@ export default function ReceiptPage() {
             `}</style>
 
             <div className="receipt-toolbar">
-                <button type="button" onClick={() => navigate('/pos')} className="receipt-action">
+                <button type="button" onClick={() => navigate(backPath)} className="receipt-action">
                     Kembali
                 </button>
                 <div className="receipt-width-switch">

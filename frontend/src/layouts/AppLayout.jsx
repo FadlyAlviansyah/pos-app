@@ -208,43 +208,6 @@ export default function AppLayout() {
                             </p>
                         </div>
                     </div>
-
-                    <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
-                        <span
-                            className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium sm:inline-flex ${apiStatus === 'connected'
-                                    ? 'bg-emerald-50 text-emerald-700'
-                                    : apiStatus === 'checking'
-                                        ? 'bg-slate-100 text-slate-600'
-                                        : 'bg-red-50 text-red-700'
-                                }`}
-                        >
-                            <span
-                                className={`h-1.5 w-1.5 rounded-full ${apiStatus === 'connected'
-                                        ? 'bg-emerald-500'
-                                        : apiStatus === 'checking'
-                                            ? 'bg-slate-400'
-                                            : 'bg-red-500'
-                                    }`}
-                            />
-                            {apiStatus === 'connected'
-                                ? 'API Aktif'
-                                : apiStatus === 'checking'
-                                    ? 'Memeriksa...'
-                                    : 'API Offline'}
-                        </span>
-
-                        {pathname !== '/pos' && (
-                            <Link
-                                to="/pos"
-                                className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-indigo-700"
-                            >
-                                <CashRegisterIcon className="h-4 w-4" />
-                                <span className="hidden sm:inline">
-                                    Buka Kasir
-                                </span>
-                            </Link>
-                        )}
-                    </div>
                 </header>
 
                 <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">
