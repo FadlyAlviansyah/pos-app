@@ -8,6 +8,7 @@ import {
 import DataTable from 'react-data-table-component';
 import { toast } from 'sonner';
 import { PlusIcon, SearchIcon } from '../components/Icons';
+import ExportExcelButton from '../components/ExportExcelButton';
 import { Spinner, TableLoader } from '../components/Loading';
 import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
@@ -371,6 +372,29 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
         }
     }
 
+    const exportColumns = useMemo(() => [
+        ...config.columns.map(([key, label]) => ({
+            header: label,
+            value: (row) => {
+                const value = getValue(row, key);
+                if (value === null || value === undefined || value === '') return '-';
+                if (key === 'price' || key === 'total') return Number(value);
+                if (key === 'is_active') return value ? 'Aktif' : 'Nonaktif';
+                if (key === 'status') return formatValue('status', value);
+                if (key === 'created_at' || key === 'start_at' || key === 'end_at') {
+                    return new Date(value).toLocaleString('id-ID');
+                }
+                return String(value);
+            },
+        })),
+        ...(config.columns.some(([key]) => key === 'created_at')
+            ? []
+            : [{
+                header: 'Tanggal Dibuat',
+                value: (row) => (row.created_at ? new Date(row.created_at).toLocaleString('id-ID') : '-'),
+            }]),
+    ], [config.columns]);
+
     return (
         <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
@@ -380,11 +404,20 @@ export default function ModulePage({ config, title, subtitle, icon: Icon }) {
                     </div>
                     <div><h2 className="text-base font-semibold text-slate-900">{title}</h2><p className="text-sm text-slate-500">{subtitle}</p></div>
                 </div>
-                {config.actionLabel && (
-                    <button type="button" onClick={() => openModal()} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-indigo-700">
-                        <PlusIcon className="h-4 w-4" />{config.actionLabel}
-                    </button>
-                )}
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <ExportExcelButton
+                        rows={filteredRows}
+                        columns={exportColumns}
+                        fileName={title || config.endpoint}
+                        title={`Export ${title}`}
+                        dateField={config.exportDateField || 'created_at'}
+                    />
+                    {config.actionLabel && (
+                        <button type="button" onClick={() => openModal()} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-indigo-700">
+                            <PlusIcon className="h-4 w-4" />{config.actionLabel}
+                        </button>
+                    )}
+                </div>
             </div>
 
             {(error || queryError) && (

@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import DataTable from 'react-data-table-component';
 import { toast } from 'sonner';
 import { SearchIcon } from '../components/Icons';
+import ExportExcelButton from '../components/ExportExcelButton';
 import { Spinner, TableLoader } from '../components/Loading';
 import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
@@ -398,6 +399,29 @@ export default function TransactionsPage({
         },
     ];
 
+    const exportColumns = useMemo(() => [
+        { header: 'No. Struk', value: (row) => row.invoice_number || '-', width: 24 },
+        { header: 'Jenis', value: (row) => getTransactionTypeBadge(row).text, width: 20 },
+        { header: 'Tanggal', value: (row) => formatDateTime(row.created_at), width: 22 },
+        { header: 'Kasir', value: (row) => row.user?.name || '-', width: 18 },
+        { header: 'Cabang', value: (row) => row.branch?.name || '-', width: 18 },
+        { header: 'Pelanggan', value: (row) => row.customer?.name || '-', width: 20 },
+        {
+            header: 'Metode',
+            value: (row) => {
+                const key = row.payment_details?.[0]?.payment_type || row.payment_method;
+                return METHODE_LABELS[String(key || '').toLowerCase()]?.text || key || '-';
+            },
+            width: 24,
+        },
+        { header: 'Subtotal', value: (row) => Number(row.subtotal ?? row.total ?? 0), width: 15 },
+        { header: 'Diskon', value: (row) => Number(row.discount || 0), width: 14 },
+        { header: 'Pajak', value: (row) => Number(row.tax || 0), width: 14 },
+        { header: 'Total', value: (row) => Number(row.total || 0), width: 15 },
+        { header: 'Status', value: (row) => STATUS_LABELS[String(row.status || '').toLowerCase()]?.text || row.status || '-', width: 14 },
+        { header: 'Catatan', value: (row) => row.notes || '-', width: 28 },
+    ], []);
+
     return (
         <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
@@ -412,6 +436,13 @@ export default function TransactionsPage({
                         <p className="text-sm text-slate-500">{subtitle}</p>
                     </div>
                 </div>
+                <ExportExcelButton
+                    rows={filteredRows}
+                    columns={exportColumns}
+                    fileName="transaksi"
+                    title="Export Data Transaksi"
+                    dateField="created_at"
+                />
             </div>
 
             {(error || queryError) && (

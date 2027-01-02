@@ -7,6 +7,7 @@ import {
 import DataTable from 'react-data-table-component';
 import { toast } from 'sonner';
 import { PlusIcon, SearchIcon } from '../components/Icons';
+import ExportExcelButton from '../components/ExportExcelButton';
 import { TableLoader } from '../components/Loading';
 import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
@@ -734,14 +735,33 @@ export default function BookingsPage({ title = 'Booking Layanan', subtitle = 'Ke
                         <p className="text-sm text-slate-500">{subtitle}</p>
                     </div>
                 </div>
-                <button
-                    type="button"
-                    onClick={() => openModal()}
-                    className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-indigo-700"
-                >
-                    <PlusIcon className="h-4 w-4" />
-                    Tambah Booking
-                </button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <ExportExcelButton
+                        rows={filteredRows}
+                        columns={[
+                            { header: 'Pelanggan', value: (row) => row.customer?.name || '-', width: 20 },
+                            { header: 'Layanan', value: (row) => row.service?.name || '-', width: 22 },
+                            { header: 'Cabang', value: (row) => row.branch?.name || '-', width: 18 },
+                            { header: 'Pegawai', value: (row) => row.employee?.name || row.user?.name || '-', width: 18 },
+                            { header: 'Jadwal', value: (row) => formatDateTime(row.start_at, row.end_at), width: 28 },
+                            { header: 'Harga', value: (row) => Number(row.price || 0), width: 15 },
+                            { header: 'DP Dibayar', value: (row) => Number(row.down_payment || 0), width: 15 },
+                            { header: 'Status', value: (row) => STATUS_LABELS[String(row.status || '').toLowerCase()]?.text || row.status || '-', width: 16 },
+                            { header: 'Catatan', value: (row) => row.notes || '-', width: 28 },
+                        ]}
+                        fileName="booking"
+                        title="Export Data Booking"
+                        dateField="start_at"
+                    />
+                    <button
+                        type="button"
+                        onClick={() => openModal()}
+                        className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition cursor-pointer hover:bg-indigo-700"
+                    >
+                        <PlusIcon className="h-4 w-4" />
+                        Tambah Booking
+                    </button>
+                </div>
             </div>
 
             {(error || queryError) && (

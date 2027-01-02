@@ -127,7 +127,7 @@ export default function DashboardPage() {
         { to: '/pos', label: 'Transaksi Baru', description: 'Buka layar kasir', icon: CashRegisterIcon, visible: !isAdmin },
         { to: '/products', label: 'Kelola Produk', description: 'Harga & stok barang', icon: PackageIcon, visible: ['owner', 'manager'].includes(user?.role) },
         { to: '/reports', label: 'Lihat Laporan', description: 'Ringkasan omzet', icon: ChartBarIcon, visible: ['owner', 'manager'].includes(user?.role) },
-        { to: '/users', label: 'Kelola Pengguna', description: 'Akun admin & kasir', icon: UserShieldIcon, visible: canManage },
+        { to: '/users', label: 'Kelola Karyawan', description: 'Daftar Karyawan', icon: UserShieldIcon, visible: canManage },
     ].filter((action) => action.visible);
 
     if (loading) {
@@ -145,16 +145,6 @@ export default function DashboardPage() {
                     {error}
                 </div>
             )}
-
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/70 px-4 py-3 text-sm text-indigo-900">
-                <p>
-                    <span className="font-semibold">Selamat datang, {user?.name}.</span>{' '}
-                    Data dashboard diambil langsung dari database.
-                </p>
-                <span className="inline-flex items-center rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-200">
-                    Data Aktif
-                </span>
-            </div>
 
             <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {kpiCards.map((card) => {

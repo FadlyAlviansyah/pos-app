@@ -1,7 +1,8 @@
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
-import { ALL_NAV_ITEMS } from './config/navigation';
+import { ALL_NAV_ITEMS, CATALOG_TABS, SETTINGS_TABS } from './config/navigation';
+import TabbedPage from './components/TabbedPage';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ConfirmProvider } from './context/ConfirmContext';
 import { PageLoader, TopProgressBar } from './components/Loading';
@@ -98,13 +99,20 @@ function AppRoutes() {
                 {MODULE_ITEMS.map((item) => {
                     const isAdminOnly = !item.roles.includes('staff');
                     const PageComponent = PAGE_COMPONENTS[item.id];
-                    const element = (
+                    const pageElement = (
                         <PageComponent
                             title={item.label}
                             subtitle={item.subtitle}
                             icon={item.icon}
                         />
                     );
+                    const isCatalog = CATALOG_TABS.some((tab) => tab.path === item.path);
+                    const isSettings = SETTINGS_TABS.some((tab) => tab.path === item.path);
+                    const element = isCatalog
+                        ? <TabbedPage tabs={CATALOG_TABS}>{pageElement}</TabbedPage>
+                        : isSettings
+                            ? <TabbedPage tabs={SETTINGS_TABS}>{pageElement}</TabbedPage>
+                            : pageElement;
 
                     if (isAdminOnly) {
                         return (
