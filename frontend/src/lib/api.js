@@ -2,6 +2,22 @@ import axios from 'axios';
 
 const TOKEN_KEY = 'pos_auth_token';
 
+function normalizeBaseUrl(url) {
+    // Jika kosong di production, langsung fallback ke URL backend Wasmer
+    const fallback = import.meta.env.PROD
+        ? 'https://be-pos-app.wasmer.app/api'
+        : 'http://localhost:8000/api';
+
+    let cleaned = (url || fallback).trim().replace(/^\/+|\/+$/g, '');
+
+    if (!/^https?:\/\//i.test(cleaned)) {
+        cleaned = `https://${cleaned}`;
+    }
+
+    console.log('[API BASE URL]:', cleaned);
+    return cleaned;
+}
+
 const api = axios.create({
     baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api',
     headers: {
@@ -11,7 +27,7 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-    const token = getStoredToken();
+    const token = localStorage.getItem(TOKEN_KEY);
 
     if (token) {
         config.headers.Authorization = `Bearer ${token}`;
@@ -24,7 +40,7 @@ api.interceptors.response.use(
     (response) => response,
     (error) => {
         if (error.response?.status === 401) {
-            setStoredToken(null);
+            localStorage.removeItem(TOKEN_KEY);
             window.dispatchEvent(new CustomEvent('auth:unauthorized'));
         }
 
@@ -37,7 +53,6 @@ export function getStoredToken() {
 }
 
 export function setStoredToken(token) {
-    // Pastikan token lama di localStorage selalu dibersihkan
     localStorage.removeItem(TOKEN_KEY);
 
     if (token) {
